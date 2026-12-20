@@ -8,13 +8,13 @@ import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Wi
 
 // OpenFreeMap: free, no API key. (CARTO's CDN now returns "API KEY REQUIRED"
 // watermarked tiles to keyless requests, with HTTP 200, so it fails silently.)
-const BASEMAP = "https://tiles.openfreemap.org/styles/dark";
+const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
 
 // Used if the basemap can't load, so the data still shows on a plain canvas.
 const FALLBACK_STYLE: StyleSpecification = {
   version: 8,
   sources: {},
-  layers: [{ id: "bg", type: "background", paint: { "background-color": "#0a0e13" } }],
+  layers: [{ id: "bg", type: "background", paint: { "background-color": "#ece9e3" } }],
 };
 
 const CENTER: [number, number] = [-102.25, 31.92];
@@ -43,8 +43,8 @@ function rampFor(key: "no2" | "ch4", data: RadarData): ExpressionSpecification {
   const mid = (lo + hi) / 2;
   const colors =
     key === "no2"
-      ? ["rgba(20,184,166,0)", "rgba(45,212,191,0.35)", "rgba(250,204,21,0.6)", "rgba(239,68,68,0.75)"]
-      : ["rgba(76,29,149,0)", "rgba(124,58,237,0.35)", "rgba(192,38,211,0.6)", "rgba(244,114,182,0.8)"];
+      ? ["rgba(14,124,123,0)", "rgba(14,124,123,0.22)", "rgba(14,124,123,0.45)", "rgba(6,78,77,0.68)"]
+      : ["rgba(162,28,175,0)", "rgba(162,28,175,0.2)", "rgba(162,28,175,0.42)", "rgba(91,10,99,0.62)"];
   return [
     "interpolate",
     ["linear"],
@@ -76,7 +76,7 @@ function plumePopup(p: PlumeProps): string {
       ${p.wind ? `<dt>Wind</dt><dd>${p.wind} m/s</dd>` : ""}
       <dt>Quality</dt><dd>${esc(p.quality)}</dd>
     </dl>
-    <div class="pop-note">A detection near this spot, not a finding about any operator.</div>
+    <div class="pop-note">A detection near this spot, not a finding about any operator.<br/>Source: Carbon Mapper</div>
   </div>`;
 }
 
@@ -91,7 +91,7 @@ function flarePopup(p: FlareProps, window: Window): string {
       <dt>Last seen</dt><dd>${esc(p.last_seen)}</dd>
       <dt>First seen</dt><dd>${esc(p.first_seen)}</dd>
     </dl>
-    <div class="pop-note">In the Permian, persistent night hot spots are almost always gas flares.</div>
+    <div class="pop-note">In the Permian, persistent night hot spots are almost always gas flares.<br/>Source: NASA FIRMS, VIIRS</div>
   </div>`;
 }
 
@@ -178,13 +178,13 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         id: "place-ring-fill",
         type: "fill",
         source: "place-ring",
-        paint: { "fill-color": "#e2e8f0", "fill-opacity": 0.04 },
+        paint: { "fill-color": "#111111", "fill-opacity": 0.035 },
       });
       map.addLayer({
         id: "place-ring-line",
         type: "line",
         source: "place-ring",
-        paint: { "line-color": "#e2e8f0", "line-width": 1.2, "line-dasharray": [2, 2], "line-opacity": 0.7 },
+        paint: { "line-color": "#111111", "line-width": 1.2, "line-dasharray": [2, 2], "line-opacity": 0.6 },
       });
 
       map.addLayer({
@@ -192,9 +192,9 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         type: "circle",
         source: "flares",
         paint: {
-          "circle-color": "#ff5a00",
+          "circle-color": "#ff6a1f",
           "circle-blur": 1,
-          "circle-opacity": 0.45,
+          "circle-opacity": 0.4,
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 6, 10, 18, 14, 34],
         },
       });
@@ -203,10 +203,10 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         type: "circle",
         source: "flares",
         paint: {
-          "circle-color": "#ffc078",
-          "circle-stroke-color": "#ff7a1a",
-          "circle-stroke-width": 1,
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 1.6, 10, 4, 14, 7],
+          "circle-color": "#e5480b",
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 10, 1.2],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 2, 10, 4.5, 14, 7.5],
         },
       });
 
@@ -215,8 +215,8 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         type: "circle",
         source: "plumes",
         paint: {
-          "circle-color": "#e879f9",
-          "circle-opacity": 0.18,
+          "circle-color": "#7c3aed",
+          "circle-opacity": 0.14,
           "circle-blur": 0.6,
           "circle-radius": ["interpolate", ["linear"], ["coalesce", ["get", "emission"], 200], 100, 8, 500, 14, 2000, 24, 10000, 40],
         },
@@ -226,8 +226,8 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         type: "circle",
         source: "plumes",
         paint: {
-          "circle-color": "#f0abfc",
-          "circle-stroke-color": "#c026d3",
+          "circle-color": "#7c3aed",
+          "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 1.5,
           "circle-radius": ["interpolate", ["linear"], ["coalesce", ["get", "emission"], 200], 100, 3, 500, 5, 2000, 8, 10000, 13],
         },
@@ -275,7 +275,7 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
     map.setFilter("flares", flareFilter);
     map.setFilter("flares-glow", flareFilter);
     map.setPaintProperty("flares-glow", "circle-opacity", [
-      "interpolate", ["linear"], ["/", ["get", nKey], window], 0, 0.15, 0.5, 0.45, 1, 0.75,
+      "interpolate", ["linear"], ["/", ["get", nKey], window], 0, 0.12, 0.5, 0.35, 1, 0.6,
     ]);
   }, [visible, window, plumeRange, installed]);
 
