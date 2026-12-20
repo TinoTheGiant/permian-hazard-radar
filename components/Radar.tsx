@@ -70,6 +70,7 @@ export default function Radar() {
     <SiteNav onMethods={() => setMethods(true)} />
     <Hero data={data} />
     <SourceStrip />
+    <About />
     <main className="app" id="map" aria-label="Interactive map">
       <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} radiusKm={radiusKm} isMobile={isMobile} />
       <Panel
@@ -91,7 +92,6 @@ export default function Radar() {
       <Legend data={data} visible={visible} isMobile={isMobile} />
     </main>
     <HowItWorks onMethods={() => setMethods(true)} />
-    <About />
     <SiteFooter manifest={data?.manifest ?? null} onMethods={() => setMethods(true)} />
     {methods && <Methods manifest={data?.manifest ?? null} onClose={() => setMethods(false)} />}
     </>
