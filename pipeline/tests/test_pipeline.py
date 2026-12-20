@@ -1,0 +1,127 @@
+from datetime import date
+
+import pytest
+
+from radar import flares, geojson, plumes, tropomi
+
+
+# ---------- geojson ----------
+
+def test_centroid_of_closed_polygon_ignores_repeated_vertex():
+    square = {"type": "Polygon", "coordinates": [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]]}
+    assert geojson.centroid(square) == (1.0, 1.0)
+
+
+def test_centroid_of_point_and_unknown():
+    assert geojson.centroid({"type": "Point", "coordinates": [-102.1, 31.9]}) == (-102.1, 31.9)
+    assert geojson.centroid({"type": "LineString", "coordinates": [[0, 0], [1, 1]]}) is None
+
+
+# ---------- plumes ----------
+
+def _plume(pid, lon=-102.2, lat=31.9, quality="good", ts="2026-11-02T17:31:00Z"):
+    return {
+        "plume_id": pid,
+        "geometry_json": {"type": "Point", "coordinates": [lon, lat]},
+        "scene_timestamp": ts,
+        "emission_auto": 812.4,
+        "emission_uncertainty_auto": 120.2,
+        "wind_speed_avg_auto": 3.21,
+        "instrument": "tan",
+        "sector": "1B2",
+        "plume_quality": quality,
+    }
+
+
+def test_plumes_drop_bad_duplicates_and_out_of_region():
+    items = [
+        _plume("a"),
+        _plume("a"),  # duplicate
+        _plume("b", quality="bad"),
+        _plume("c", lon=-90.0),  # outside the study region
+        _plume("d", ts="2026-12-01T10:00:00Z"),
+    ]
+    feats = plumes.to_features(items)
+    assert [f["properties"]["id"] for f in feats] == ["d", "a"]  # newest first
+    p = feats[1]["properties"]
+    assert p["emission"] == 812 and p["uncertainty"] == 120
+    assert p["instrument"] == "Tanager-1 (satellite)" and p["sector"] == "Oil & gas"
+    assert p["date"] == "2026-11-02"
+
+
+# ---------- flares ----------
+
+FIRMS_CSV = """latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight
+31.90000,-102.20000,330.1,0.4,0.4,2026-12-10,814,N,VIIRS,n,2.0NRT,290.0,5.2,N
+31.90100,-102.20100,331.1,0.4,0.4,2026-12-11,756,N20,VIIRS,n,2.0NRT,290.0,4.8,N
+31.90000,-102.20000,310.0,0.4,0.4,2026-12-11,1930,N,VIIRS,n,2.0NRT,300.0,1.0,D
+32.40000,-103.10000,340.0,0.4,0.4,2026-12-11,800,N,VIIRS,h,2.0NRT,295.0,9.0,N
+"""
+
+
+def test_parse_keeps_night_rows_and_pads_time():
+    dets = flares.parse_firms_csv(FIRMS_CSV)
+    assert len(dets) == 3
+    assert dets[0].time == "0814"
+
+
+def test_parse_raises_on_api_error():
+    with pytest.raises(RuntimeError):
+        flares.parse_firms_csv("Invalid MAP_KEY.")
+
+
+def test_cluster_merges_nearby_and_separates_far():
+    dets = flares.parse_firms_csv(FIRMS_CSV)
+    groups = flares.cluster(dets)
+    sizes = sorted(len(g) for g in groups)
+    assert sizes == [1, 2]
+
+
+def test_cluster_chains_single_linkage():
+    # three points 400 m apart in a line: ends are 800 m apart but linked via the middle
+    base = flares.Detection(31.9, -102.2, "2026-12-10", "0800", "N", 1.0)
+    step = 400 / 111_320 / 0.849  # ~400 m of longitude at 31.9°N
+    dets = [flares.Detection(31.9, -102.2 + i * step, "2026-12-10", f"08{i}0", "N", 1.0) for i in range(3)]
+    assert len(flares.cluster([base] + dets[1:])) == 1
+
+
+def test_merge_dedupes_and_expires():
+    today = date(2026, 12, 20)
+    old = flares.Detection(31.9, -102.2, "2026-08-01", "0800", "N", 1.0)  # >90 days
+    a = flares.Detection(31.9, -102.2, "2026-12-15", "0800", "N", 1.0)
+    merged = flares.merge([old, a], [a], today, 90)
+    assert merged == [a]
+
+
+def test_site_windows_count_distinct_nights():
+    today = date(2026, 12, 20)
+    dets = [
+        flares.Detection(31.9, -102.2, "2026-12-19", "0800", "N", 4.0),
+        flares.Detection(31.9, -102.2, "2026-12-19", "0900", "N20", 6.0),  # same night
+        flares.Detection(31.9, -102.2, "2026-12-01", "0800", "N", 2.0),
+        flares.Detection(31.9, -102.2, "2026-10-15", "0800", "N", 2.0),
+    ]
+    (feat,) = flares.sites_to_features(flares.cluster(dets), today)
+    p = feat["properties"]
+    assert (p["n7"], p["n30"], p["n90"]) == (1, 2, 3)
+    assert p["frp7"] == 5.0
+    assert p["last_seen"] == "2026-12-19" and p["first_seen"] == "2026-10-15"
+
+
+# ---------- tropomi ----------
+
+def test_cells_skip_nodata_and_scale():
+    lons = [[-102.0, -101.95]]
+    lats = [[32.0, 32.0]]
+    vals = [[1.5e-5, tropomi.NODATA]]
+    feats = tropomi.cells_from_samples(lons, lats, vals, 0.05, 1e6)
+    assert len(feats) == 1
+    assert feats[0]["properties"]["v"] == 15.0
+    ring = feats[0]["geometry"]["coordinates"][0]
+    assert ring[0] == [-102.025, 31.975] and ring[2] == [-101.975, 32.025]
+
+
+def test_percentiles():
+    feats = [{"properties": {"v": float(v)}} for v in range(101)]
+    assert tropomi.percentiles(feats) == {"p5": 5.0, "p50": 50.0, "p95": 95.0}
+    assert tropomi.percentiles([]) == {}

@@ -1,0 +1,98 @@
+"""Refresh every data layer and write public/data/manifest.json.
+
+Each layer is fetched on its own. If one source fails or has no credentials,
+its previous file is kept and the manifest says so, so one outage never
+blanks the whole map.
+
+Usage:  python -m radar.run [--only plumes,flares,no2,ch4]
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import traceback
+from datetime import date, datetime, timezone
+from typing import Any, Callable
+
+from . import flares, geojson, plumes, tropomi
+from .config import BBOX, PUBLIC_DATA, WINDOWS
+
+MANIFEST = PUBLIC_DATA / "manifest.json"
+
+SOURCES = {
+    "plumes": {
+        "name": "Carbon Mapper methane plumes",
+        "url": "https://data.carbonmapper.org",
+        "credit": "Carbon Mapper (Tanager-1, EMIT, airborne)",
+    },
+    "flares": {
+        "name": "NASA FIRMS VIIRS night-time thermal detections",
+        "url": "https://firms.modaps.eosdis.nasa.gov",
+        "credit": "NASA FIRMS / NOAA VIIRS",
+    },
+    "no2": {
+        "name": "Sentinel-5P TROPOMI tropospheric NO₂",
+        "url": "https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S5P_OFFL_L3_NO2",
+        "credit": "Copernicus Sentinel-5P via Google Earth Engine",
+    },
+    "ch4": {
+        "name": "Sentinel-5P TROPOMI column methane",
+        "url": "https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S5P_OFFL_L3_CH4",
+        "credit": "Copernicus Sentinel-5P via Google Earth Engine",
+    },
+}
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def refresh_layer(key: str, fetch: Callable[[], tuple[dict[str, Any], dict[str, Any]]], previous: dict[str, Any]) -> dict[str, Any]:
+    entry: dict[str, Any] = {**SOURCES[key], **{k: v for k, v in previous.items() if k not in SOURCES[key]}}
+    try:
+        collection, meta = fetch()
+        geojson.write(PUBLIC_DATA / f"{key}.geojson", collection)
+        entry.update(meta)
+        entry.update(status="ok", updated_at=now_iso(), count=len(collection["features"]), error=None)
+        print(f"[{key}] ok: {entry['count']} features")
+    except Exception as exc:  # keep going; report in the manifest
+        traceback.print_exc()
+        had_data = previous.get("status") in ("ok", "stale")
+        entry.update(status="stale" if had_data else "pending", error=f"{type(exc).__name__}: {exc}"[:300])
+        print(f"[{key}] failed: {exc}", file=sys.stderr)
+    return entry
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--only", default="plumes,flares,no2,ch4")
+    args = parser.parse_args(argv)
+    wanted = [k.strip() for k in args.only.split(",") if k.strip()]
+
+    manifest = geojson.read(MANIFEST) or {}
+    layers: dict[str, Any] = manifest.get("layers", {})
+    today = date.today()
+    ee_holder: dict[str, Any] = {}
+
+    def ee() -> Any:
+        if "ee" not in ee_holder:
+            ee_holder["ee"] = tropomi.init_earth_engine()
+        return ee_holder["ee"]
+
+    fetchers: dict[str, Callable[[], tuple[dict[str, Any], dict[str, Any]]]] = {
+        "plumes": lambda: (plumes.run(), {}),
+        "flares": lambda: (flares.run(today), {"history_days": max(WINDOWS)}),
+        "no2": lambda: tropomi.run("no2", today, ee()),
+        "ch4": lambda: tropomi.run("ch4", today, ee()),
+    }
+    for key in wanted:
+        layers[key] = refresh_layer(key, fetchers[key], layers.get(key, {}))
+
+    manifest.update(generated_at=now_iso(), bbox=list(BBOX), windows=list(WINDOWS), layers=layers)
+    geojson.write(MANIFEST, manifest)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
