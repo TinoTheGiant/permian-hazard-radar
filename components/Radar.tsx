@@ -5,6 +5,12 @@ import { useEffect, useState } from "react";
 import Panel from "./Panel";
 import Legend from "./Legend";
 import Methods from "./Methods";
+import SiteNav from "./SiteNav";
+import Hero from "./Hero";
+import HowItWorks from "./HowItWorks";
+import SiteFooter from "./SiteFooter";
+import About from "./About";
+import SourceStrip from "./SourceStrip";
 import type { LayerKey, Manifest, Place, PlumeRange, RadarData, Window } from "@/lib/types";
 
 // MapLibre needs the browser, so skip it during static rendering.
@@ -60,7 +66,11 @@ export default function Radar() {
   }, []);
 
   return (
-    <main className="app">
+    <>
+    <SiteNav onMethods={() => setMethods(true)} />
+    <Hero data={data} />
+    <SourceStrip />
+    <main className="app" id="map" aria-label="Interactive map">
       <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} radiusKm={radiusKm} isMobile={isMobile} />
       <Panel
         data={data}
@@ -79,7 +89,11 @@ export default function Radar() {
         isMobile={isMobile}
       />
       <Legend data={data} visible={visible} isMobile={isMobile} />
-      {methods && <Methods manifest={data?.manifest ?? null} onClose={() => setMethods(false)} />}
     </main>
+    <HowItWorks onMethods={() => setMethods(true)} />
+    <About />
+    <SiteFooter manifest={data?.manifest ?? null} onMethods={() => setMethods(true)} />
+    {methods && <Methods manifest={data?.manifest ?? null} onClose={() => setMethods(false)} />}
+    </>
   );
 }

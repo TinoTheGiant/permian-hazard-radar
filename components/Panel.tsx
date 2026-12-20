@@ -107,11 +107,9 @@ export default function Panel(props: Props) {
         <span />
       </button>
       <header className="peek">
-        <p className="kicker"><span className="pulse" /> Permian Hazard Radar</p>
-        <h1>The invisible side of the oil patch</h1>
-        <p className="lede">
-          Methane leaks, gas flares and polluted air over Midland–Odessa, mapped from public satellite data.
-        </p>
+        <p className="kicker"><span className="pulse" /> Live map</p>
+        <h1>What&apos;s near you?</h1>
+        <p className="lede">Search an address, school or town, or tap any dot on the map.</p>
       </header>
 
       <div className="peek">
