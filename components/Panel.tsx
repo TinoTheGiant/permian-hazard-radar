@@ -184,7 +184,7 @@ export default function Panel(props: Props) {
         <section>
           <div className="section-head">
             <h2>Largest plumes, {rangeText}</h2>
-            <span className="muted">{Math.round(counts.totalKgH).toLocaleString()} kg/h total</span>
+            <span className="muted">by estimated rate</span>
           </div>
           <ol className="ranked">
             {counts.biggest.map((f) => (
