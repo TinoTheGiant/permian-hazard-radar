@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { IBM_Plex_Mono, Inter_Tight } from "next/font/google";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
+
+const interTight = Inter_Tight({ subsets: ["latin"], variable: "--font-inter-tight", display: "swap" });
+const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex-mono", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Permian Hazard Radar · Midland–Odessa",
@@ -14,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0e13",
+  themeColor: "#f4f2ee",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -22,7 +26,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${interTight.variable} ${plexMono.variable}`}>
       <body>{children}</body>
     </html>
   );

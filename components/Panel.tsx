@@ -5,11 +5,11 @@ import AddressSearch from "./AddressSearch";
 import { cutoffTs, fmtKm, fmtRelative, plumeRangeLabel, summarizeNearby } from "@/lib/geo";
 import type { FlareProps, LayerKey, Place, PlumeRange, RadarData, Window } from "@/lib/types";
 
-const LAYERS: { key: LayerKey; title: string; blurb: string; swatch: string }[] = [
-  { key: "plumes", title: "Methane plumes", blurb: "Leaks seen from orbit and aircraft", swatch: "swatch-plume" },
-  { key: "flares", title: "Gas flares", blurb: "Night-time heat sources", swatch: "swatch-flare" },
-  { key: "no2", title: "Nitrogen dioxide", blurb: "30-day average, ~2.5 km grid", swatch: "swatch-no2" },
-  { key: "ch4", title: "Regional methane", blurb: "60-day average, ~5 km grid", swatch: "swatch-ch4" },
+const LAYERS: { key: LayerKey; title: string; blurb: string; swatch: string; file: string }[] = [
+  { key: "plumes", title: "Methane plumes", blurb: "Leaks seen from orbit and aircraft", swatch: "swatch-plume", file: "plumes" },
+  { key: "flares", title: "Gas flares", blurb: "Night-time heat sources", swatch: "swatch-flare", file: "flares" },
+  { key: "no2", title: "Nitrogen dioxide", blurb: "30-day average, ~2.5 km grid", swatch: "swatch-no2", file: "no2" },
+  { key: "ch4", title: "Regional methane", blurb: "60-day average, ~5 km grid", swatch: "swatch-ch4", file: "ch4" },
 ];
 
 interface Props {
@@ -145,6 +145,10 @@ export default function Panel(props: Props) {
               </li>
             )}
           </ul>
+          <p className="source-line">
+            <b>Sources:</b> Carbon Mapper (plumes), NASA FIRMS VIIRS (flares), Copernicus Sentinel-5P TROPOMI (NO₂). A
+            detection is not a finding about any operator.
+          </p>
         </section>
       )}
 
@@ -202,7 +206,14 @@ export default function Panel(props: Props) {
                       {meta?.status === "stale" && <span className="pill pill-stale" title={meta.error ?? ""}>stale</span>}
                     </span>
                     <span className="layer-blurb">{l.blurb}</span>
-                    <span className="layer-stat">{layerStat(l.key)}</span>
+                    <span className="layer-stat">
+                      <span>{layerStat(l.key)}</span>
+                      {meta && meta.status !== "pending" && (
+                        <a href={`data/${l.file}.geojson`} download onClick={(e) => e.stopPropagation()} aria-label={`Download ${l.title} as GeoJSON`}>
+                          GeoJSON ↓
+                        </a>
+                      )}
+                    </span>
                   </span>
                   <span className="toggle" aria-hidden="true" />
                 </label>
