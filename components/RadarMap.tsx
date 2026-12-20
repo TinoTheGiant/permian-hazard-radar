@@ -135,6 +135,9 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         maxZoom: 15,
         attributionControl: false,
         dragRotate: false,
+        // The map sits inside a scrolling page: page scroll stays page scroll,
+        // Ctrl/⌘ + scroll (or two fingers on a phone) moves the map.
+        cooperativeGestures: true,
         pitchWithRotate: false,
       });
       map.touchZoomRotate.disableRotation();

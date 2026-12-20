@@ -1,0 +1,46 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+const LINKS = [
+  { href: "#map", label: "Map" },
+  { href: "#how", label: "How it works" },
+  { href: "#about", label: "About" },
+  { href: "#data", label: "Data" },
+];
+
+export default function SiteNav({ onMethods }: { onMethods: () => void }) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(globalThis.scrollY > 8);
+    onScroll();
+    globalThis.addEventListener("scroll", onScroll, { passive: true });
+    return () => globalThis.removeEventListener("scroll", onScroll);
+  }, []);
+
+  return (
+    <nav className={`site-nav ${scrolled ? "scrolled" : ""}`} aria-label="Main">
+      <a className="brand" href="#top">
+        <span className="brand-mark" aria-hidden="true">
+          <span />
+        </span>
+        <span className="brand-name">
+          Permian <b>Hazard Radar</b>
+        </span>
+      </a>
+      <ul className="nav-links">
+        {LINKS.map((l) => (
+          <li key={l.href}>
+            <a href={l.href}>{l.label}</a>
+          </li>
+        ))}
+        <li>
+          <button onClick={onMethods}>Methods</button>
+        </li>
+      </ul>
+      <a className="btn btn-ink btn-sm" href="#map">
+        Explore the map <span aria-hidden="true">→</span>
+      </a>
+    </nav>
+  );
+}
