@@ -62,7 +62,7 @@ export default function Methods({ manifest, onClose }: { manifest: Manifest | nu
             ))}
         </ul>
         <p className="fine">
-          Data refreshes daily through an automated pipeline. Basemap © OpenStreetMap contributors © CARTO. Geocoding by
+          Data refreshes daily through an automated pipeline. Basemap: OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors. Geocoding by
           Photon / OpenStreetMap.
         </p>
       </article>

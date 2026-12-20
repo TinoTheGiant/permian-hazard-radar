@@ -6,7 +6,9 @@ import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { circle, cutoffTs } from "@/lib/geo";
 import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Window } from "@/lib/types";
 
-const BASEMAP = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+// OpenFreeMap: free, no API key. (CARTO's CDN now returns "API KEY REQUIRED"
+// watermarked tiles to keyless requests, with HTTP 200, so it fails silently.)
+const BASEMAP = "https://tiles.openfreemap.org/styles/dark";
 
 // Used if the basemap can't load, so the data still shows on a plain canvas.
 const FALLBACK_STYLE: StyleSpecification = {

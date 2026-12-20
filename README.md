@@ -90,5 +90,5 @@ Then run **Actions → Refresh data → Run workflow** once. After that it runs 
 
 ## Credits
 
-Carbon Mapper; NASA FIRMS and NOAA VIIRS; Copernicus Sentinel-5P (ESA/EU) via Google Earth Engine; basemap ©
-OpenStreetMap contributors © CARTO; geocoding by Photon.
+Carbon Mapper; NASA FIRMS and NOAA VIIRS; Copernicus Sentinel-5P (ESA/EU) via Google Earth Engine; basemap
+OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors; geocoding by Photon.
