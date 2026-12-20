@@ -1,0 +1,118 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Place } from "@/lib/types";
+
+// Photon is a free OpenStreetMap geocoder. We bias results to the basin.
+const PHOTON = "https://photon.komoot.io/api/";
+const BIAS = { lon: -102.2, lat: 31.9 };
+const BBOX = "-104.2,30.8,-100.8,33.4";
+
+interface PhotonFeature {
+  geometry: { coordinates: [number, number] };
+  properties: { name?: string; street?: string; housenumber?: string; city?: string; county?: string; state?: string };
+}
+
+function label(p: PhotonFeature["properties"]): string {
+  const first = [p.housenumber, p.street].filter(Boolean).join(" ") || p.name || "";
+  const second = p.city || p.county || "";
+  return [first, second].filter(Boolean).join(", ") || "Unnamed place";
+}
+
+const PRESETS: Place[] = [
+  { name: "Downtown Midland", lon: -102.0779, lat: 31.9973 },
+  { name: "Downtown Odessa", lon: -102.3676, lat: 31.8457 },
+  { name: "Monahans", lon: -102.8924, lat: 31.5943 },
+  { name: "Andrews", lon: -102.5463, lat: 32.3187 },
+];
+
+export default function AddressSearch({ onSelect }: { onSelect: (p: Place | null) => void }) {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<Place[]>([]);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ctrl = useRef<AbortController | null>(null);
+  const picked = useRef<string | null>(null); // don't search again for a name we just picked
+
+  useEffect(() => {
+    if (picked.current === q) return;
+    if (q.trim().length < 3) {
+      setResults([]);
+      return;
+    }
+    const t = setTimeout(async () => {
+      ctrl.current?.abort();
+      ctrl.current = new AbortController();
+      setBusy(true);
+      setError(null);
+      try {
+        const url = `${PHOTON}?q=${encodeURIComponent(q)}&limit=6&lon=${BIAS.lon}&lat=${BIAS.lat}&bbox=${BBOX}&lang=en`;
+        const res = await fetch(url, { signal: ctrl.current.signal });
+        if (!res.ok) throw new Error(String(res.status));
+        const json = (await res.json()) as { features: PhotonFeature[] };
+        setResults(
+          json.features.map((f) => ({
+            name: label(f.properties),
+            lon: f.geometry.coordinates[0],
+            lat: f.geometry.coordinates[1],
+          })),
+        );
+        setOpen(true);
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setError("Search is unavailable right now. Try a town below.");
+      } finally {
+        setBusy(false);
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const pick = (p: Place) => {
+    picked.current = p.name;
+    setError(null);
+    setQ(p.name);
+    setOpen(false);
+    onSelect(p);
+  };
+
+  return (
+    <div className="search">
+      <label htmlFor="addr" className="sr-only">Search an address</label>
+      <div className="search-box">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input
+          id="addr"
+          value={q}
+          placeholder="Check an address, school or town"
+          autoComplete="off"
+          onChange={(e) => { picked.current = null; setQ(e.target.value); }}
+          onFocus={() => results.length && setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && results[0]) pick(results[0]);
+            if (e.key === "Escape") setOpen(false);
+          }}
+        />
+        {busy && <span className="spinner" aria-label="Searching" />}
+        {q && !busy && (
+          <button className="clear" aria-label="Clear" onClick={() => { setQ(""); setResults([]); onSelect(null); }}>×</button>
+        )}
+      </div>
+      {open && results.length > 0 && (
+        <ul className="search-results" role="listbox">
+          {results.map((r) => (
+            <li key={`${r.lon},${r.lat},${r.name}`}>
+              <button onClick={() => pick(r)}>{r.name}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <div className="search-error">{error}</div>}
+      <div className="presets">
+        {PRESETS.map((p) => (
+          <button key={p.name} onClick={() => pick(p)}>{p.name}</button>
+        ))}
+      </div>
+    </div>
+  );
+}

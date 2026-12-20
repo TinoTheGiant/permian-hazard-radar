@@ -1,0 +1,72 @@
+import type { FeatureCollection, Point, Polygon } from "geojson";
+
+export type LayerKey = "plumes" | "flares" | "no2" | "ch4";
+export type Window = 7 | 30 | 90;
+
+export type LayerStatus = "ok" | "stale" | "pending";
+
+export interface LayerMeta {
+  name: string;
+  url: string;
+  credit: string;
+  status: LayerStatus;
+  updated_at?: string | null;
+  count?: number;
+  error?: string | null;
+  unit?: string;
+  label?: string;
+  period_start?: string;
+  period_end?: string;
+  p5?: number;
+  p50?: number;
+  p95?: number;
+}
+
+export interface Manifest {
+  generated_at: string | null;
+  bbox: [number, number, number, number];
+  windows: Window[];
+  layers: Record<LayerKey, LayerMeta>;
+}
+
+export interface PlumeProps {
+  id: string;
+  ts: number;
+  date: string;
+  emission: number | null;
+  uncertainty: number | null;
+  wind: number | null;
+  instrument: string;
+  sector: string;
+  quality: string;
+}
+
+export interface FlareProps {
+  id: string;
+  last_seen: string;
+  first_seen: string;
+  n7: number;
+  n30: number;
+  n90: number;
+  frp7: number;
+  frp30: number;
+  frp90: number;
+}
+
+export interface CellProps {
+  v: number;
+}
+
+export interface RadarData {
+  manifest: Manifest;
+  plumes: FeatureCollection<Point, PlumeProps>;
+  flares: FeatureCollection<Point, FlareProps>;
+  no2: FeatureCollection<Polygon, CellProps>;
+  ch4: FeatureCollection<Polygon, CellProps>;
+}
+
+export interface Place {
+  name: string;
+  lon: number;
+  lat: number;
+}
