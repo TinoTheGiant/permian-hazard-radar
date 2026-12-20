@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Panel from "./Panel";
 import Legend from "./Legend";
 import Methods from "./Methods";
-import type { LayerKey, Manifest, Place, RadarData, Window } from "@/lib/types";
+import type { LayerKey, Manifest, Place, PlumeRange, RadarData, Window } from "@/lib/types";
 
 // MapLibre needs the browser, so skip it during static rendering.
 const RadarMap = dynamic(() => import("./RadarMap"), { ssr: false });
@@ -27,10 +27,20 @@ export default function Radar() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [visible, setVisible] = useState<Record<LayerKey, boolean>>({ plumes: true, flares: true, no2: true, ch4: false });
   const [window, setWindow] = useState<Window>(30);
+  const [plumeRange, setPlumeRange] = useState<PlumeRange>(365);
   const [place, setPlace] = useState<Place | null>(null);
   const [focus, setFocus] = useState<{ lon: number; lat: number; id: number } | null>(null);
   const [methods, setMethods] = useState(false);
   const radiusKm = 5;
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const mq = globalThis.matchMedia("(max-width: 760px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -51,7 +61,7 @@ export default function Radar() {
 
   return (
     <main className="app">
-      <RadarMap data={data} visible={visible} window={window} place={place} focus={focus} radiusKm={radiusKm} />
+      <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} radiusKm={radiusKm} isMobile={isMobile} />
       <Panel
         data={data}
         loadError={loadError}
@@ -59,13 +69,16 @@ export default function Radar() {
         setVisible={setVisible}
         window={window}
         setWindow={setWindow}
+        plumeRange={plumeRange}
+        setPlumeRange={setPlumeRange}
         place={place}
         setPlace={setPlace}
         onFocus={(lon, lat) => setFocus({ lon, lat, id: Date.now() })}
         onMethods={() => setMethods(true)}
         radiusKm={radiusKm}
+        isMobile={isMobile}
       />
-      <Legend data={data} visible={visible} />
+      <Legend data={data} visible={visible} isMobile={isMobile} />
       {methods && <Methods manifest={data?.manifest ?? null} onClose={() => setMethods(false)} />}
     </main>
   );

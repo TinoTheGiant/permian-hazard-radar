@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { circle, cutoffTs } from "@/lib/geo";
-import type { FlareProps, LayerKey, Place, PlumeProps, RadarData, Window } from "@/lib/types";
+import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Window } from "@/lib/types";
 
-const BASEMAP = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+// OpenFreeMap: free, no API key. (CARTO's CDN now returns "API KEY REQUIRED"
+// watermarked tiles to keyless requests, with HTTP 200, so it fails silently.)
+const BASEMAP = "https://tiles.openfreemap.org/styles/dark";
 
 // Used if the basemap can't load, so the data still shows on a plain canvas.
 const FALLBACK_STYLE: StyleSpecification = {
@@ -26,9 +28,11 @@ interface Props {
   data: RadarData | null;
   visible: Record<LayerKey, boolean>;
   window: Window;
+  plumeRange: PlumeRange;
   place: Place | null;
   focus: { lon: number; lat: number; id: number } | null;
   radiusKm: number;
+  isMobile: boolean;
 }
 
 function rampFor(key: "no2" | "ch4", data: RadarData): ExpressionSpecification {
@@ -91,7 +95,14 @@ function flarePopup(p: FlareProps, window: Window): string {
   </div>`;
 }
 
-export default function RadarMap({ data, visible, window, place, focus, radiusKm }: Props) {
+export default function RadarMap({ data, visible, window, plumeRange, place, focus, radiusKm, isMobile }: Props) {
+  const mobileRef = useRef(isMobile);
+  mobileRef.current = isMobile;
+  // Keep flown-to points clear of the panel: left side on desktop, bottom sheet on phones.
+  const padding = () =>
+    mobileRef.current
+      ? { top: 60, left: 20, right: 20, bottom: Math.round(globalThis.innerHeight * 0.42) }
+      : { top: 40, left: 420, right: 40, bottom: 40 };
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -122,9 +133,14 @@ export default function RadarMap({ data, visible, window, place, focus, radiusKm
         zoom: 7.6,
         minZoom: 5,
         maxZoom: 15,
-        attributionControl: { compact: true },
+        attributionControl: false,
+        dragRotate: false,
+        pitchWithRotate: false,
       });
-      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+      map.touchZoomRotate.disableRotation();
+      const phone = globalThis.matchMedia("(max-width: 760px)").matches;
+      map.addControl(new maplibregl.AttributionControl({ compact: true }), phone ? "top-left" : "bottom-right");
+      if (!phone) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
       map.on("load", () => {
         mapRef.current = map;
         setMapReady(true);
@@ -217,7 +233,7 @@ export default function RadarMap({ data, visible, window, place, focus, radiusKm
         },
       });
 
-      const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "280px", className: "radar-popup" });
+      const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "min(280px, 86vw)", className: "radar-popup", focusAfterOpen: false });
       map.on("click", "plumes", (e) => {
         const f = e.features?.[0];
         if (!f) return;
@@ -251,7 +267,7 @@ export default function RadarMap({ data, visible, window, place, focus, radiusKm
     show("plumes", visible.plumes);
     show("plumes-halo", visible.plumes);
 
-    const plumeFilter: ExpressionSpecification = [">=", ["get", "ts"], cutoffTs(window)];
+    const plumeFilter: ExpressionSpecification = [">=", ["get", "ts"], cutoffTs(plumeRange)];
     map.setFilter("plumes", plumeFilter);
     map.setFilter("plumes-halo", plumeFilter);
     const nKey = `n${window}`;
@@ -261,7 +277,7 @@ export default function RadarMap({ data, visible, window, place, focus, radiusKm
     map.setPaintProperty("flares-glow", "circle-opacity", [
       "interpolate", ["linear"], ["/", ["get", nKey], window], 0, 0.15, 0.5, 0.45, 1, 0.75,
     ]);
-  }, [visible, window, installed]);
+  }, [visible, window, plumeRange, installed]);
 
   // Address marker and radius ring.
   useEffect(() => {
@@ -274,7 +290,7 @@ export default function RadarMap({ data, visible, window, place, focus, radiusKm
       el.className = "place-marker";
       marker = new maplibregl.Marker({ element: el }).setLngLat([place.lon, place.lat]).addTo(map);
       ring?.setData(circle(place.lon, place.lat, radiusKm));
-      map.flyTo({ center: [place.lon, place.lat], zoom: 11, speed: 1.4 });
+      map.flyTo({ center: [place.lon, place.lat], zoom: 11, speed: 1.4, padding: padding() });
     } else {
       ring?.setData({ type: "FeatureCollection", features: [] });
     }
@@ -285,7 +301,7 @@ export default function RadarMap({ data, visible, window, place, focus, radiusKm
 
   useEffect(() => {
     if (!focus || !mapRef.current) return;
-    mapRef.current.flyTo({ center: [focus.lon, focus.lat], zoom: 12.5, speed: 1.4 });
+    mapRef.current.flyTo({ center: [focus.lon, focus.lat], zoom: 12.5, speed: 1.4, padding: padding() });
   }, [focus]);
 
   return <div ref={container} className="map" aria-label="Map of industrial hazard detections around Midland and Odessa" />;

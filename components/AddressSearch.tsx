@@ -26,7 +26,7 @@ const PRESETS: Place[] = [
   { name: "Andrews", lon: -102.5463, lat: 32.3187 },
 ];
 
-export default function AddressSearch({ onSelect }: { onSelect: (p: Place | null) => void }) {
+export default function AddressSearch({ onSelect, onFocus }: { onSelect: (p: Place | null) => void; onFocus?: () => void }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Place[]>([]);
   const [open, setOpen] = useState(false);
@@ -85,9 +85,11 @@ export default function AddressSearch({ onSelect }: { onSelect: (p: Place | null
           id="addr"
           value={q}
           placeholder="Check an address, school or town"
+          enterKeyHint="search"
+          inputMode="search"
           autoComplete="off"
           onChange={(e) => { picked.current = null; setQ(e.target.value); }}
-          onFocus={() => results.length && setOpen(true)}
+          onFocus={() => { onFocus?.(); if (results.length) setOpen(true); }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && results[0]) pick(results[0]);
             if (e.key === "Escape") setOpen(false);

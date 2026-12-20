@@ -1,5 +1,5 @@
 import type { Feature, Polygon } from "geojson";
-import type { CellProps, FlareProps, PlumeProps, RadarData, Window } from "./types";
+import type { CellProps, FlareProps, PlumeProps, PlumeRange, RadarData, Window } from "./types";
 
 const R = 6371; // km
 
@@ -24,8 +24,12 @@ export function circle(lon: number, lat: number, km: number, steps = 96): Featur
   return { type: "Feature", geometry: { type: "Polygon", coordinates: [coords] }, properties: {} };
 }
 
-export function cutoffTs(window: Window, now = Date.now()): number {
-  return Math.floor(now / 1000) - window * 86400;
+export function cutoffTs(days: number, now = Date.now()): number {
+  return days > 0 ? Math.floor(now / 1000) - days * 86400 : 0;
+}
+
+export function plumeRangeLabel(range: PlumeRange): string {
+  return range === 0 ? "all time" : range === 365 ? "the last year" : `the last ${range} days`;
 }
 
 function cellValueAt(cells: Feature<Polygon, CellProps>[], lon: number, lat: number): number | null {
@@ -55,6 +59,7 @@ export function summarizeNearby(
   lon: number,
   lat: number,
   window: Window,
+  plumeRange: PlumeRange,
   radiusKm = 5,
 ): NearbySummary {
   const nKey = `n${window}` as keyof FlareProps;
@@ -73,7 +78,7 @@ export function summarizeNearby(
     }
   }
 
-  const cutoff = cutoffTs(window);
+  const cutoff = cutoffTs(plumeRange);
   let plumes = 0;
   let nearestPlume: NearbySummary["nearestPlume"] = null;
   for (const p of data.plumes.features) {

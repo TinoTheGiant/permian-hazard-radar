@@ -2,6 +2,8 @@ import type { FeatureCollection, Point, Polygon } from "geojson";
 
 export type LayerKey = "plumes" | "flares" | "no2" | "ch4";
 export type Window = 7 | 30 | 90;
+/** Plumes are sparse (an instrument has to pass overhead), so they get longer ranges. 0 = all time. */
+export type PlumeRange = 90 | 365 | 0;
 
 export type LayerStatus = "ok" | "stale" | "pending";
 
