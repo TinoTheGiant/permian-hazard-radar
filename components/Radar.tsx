@@ -39,6 +39,28 @@ export default function Radar() {
   const [methods, setMethods] = useState(false);
   const radiusKm = 5;
   const [isMobile, setIsMobile] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  // Full-screen map: lock page scroll, close with Escape.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFullscreen(false);
+    globalThis.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      globalThis.removeEventListener("keydown", onKey);
+    };
+  }, [fullscreen]);
+
+  // On phones "open the map" means full-screen; on desktop it scrolls to the map section.
+  const openMap = (e?: { preventDefault: () => void }) => {
+    if (!isMobile) return;
+    e?.preventDefault();
+    document.getElementById("map")?.scrollIntoView({ behavior: "instant" as ScrollBehavior });
+    setFullscreen(true);
+  };
 
   useEffect(() => {
     const mq = globalThis.matchMedia("(max-width: 760px)");
@@ -67,12 +89,12 @@ export default function Radar() {
 
   return (
     <>
-    <SiteNav onMethods={() => setMethods(true)} />
-    <Hero data={data} />
+    <SiteNav onMethods={() => setMethods(true)} onOpenMap={openMap} />
+    <Hero data={data} onOpenMap={openMap} />
     <SourceStrip />
     <About />
-    <main className="app" id="map" aria-label="Interactive map">
-      <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} radiusKm={radiusKm} isMobile={isMobile} />
+    <main className={`app ${fullscreen ? "fs" : ""} ${isMobile && !fullscreen ? "preview" : ""}`} id="map" aria-label="Interactive map">
+      <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} radiusKm={radiusKm} isMobile={isMobile} fullscreen={fullscreen} />
       <Panel
         data={data}
         loadError={loadError}
@@ -90,6 +112,24 @@ export default function Radar() {
         isMobile={isMobile}
       />
       <Legend data={data} visible={visible} isMobile={isMobile} />
+      {fullscreen ? (
+        <button className="fs-close" onClick={() => setFullscreen(false)}>
+          <span aria-hidden="true">←</span> Back to page
+        </button>
+      ) : (
+        <button className="fs-open" onClick={() => setFullscreen(true)} aria-label="Open the map full screen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+          <span className="fs-open-text">Full screen</span>
+        </button>
+      )}
+      {isMobile && !fullscreen && (
+        <div className="preview-cta">
+          <p>Search your address, switch layers and tap any dot for details.</p>
+          <button className="btn btn-ink" onClick={() => setFullscreen(true)}>
+            Explore the live map <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      )}
     </main>
     <HowItWorks onMethods={() => setMethods(true)} />
     <SiteFooter manifest={data?.manifest ?? null} onMethods={() => setMethods(true)} />

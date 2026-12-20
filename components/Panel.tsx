@@ -5,6 +5,31 @@ import AddressSearch from "./AddressSearch";
 import { cutoffTs, fmtKm, fmtRelative, plumeRangeLabel, summarizeNearby } from "@/lib/geo";
 import type { FlareProps, LayerKey, Place, PlumeRange, RadarData, Window } from "@/lib/types";
 
+type LayerInfo = { what: string; read: string; how: string };
+
+const INFO: Record<LayerKey, LayerInfo> = {
+  plumes: {
+    what: "A single methane leak caught in the act: a cloud of gas escaping from a well pad, pipeline, compressor or tank.",
+    read: "Each violet dot is one detection. Bigger dots mean a higher estimated leak rate in kilograms per hour. Tap a dot for the rate, date and instrument.",
+    how: "Seen by the Tanager-1 satellite, NASA's EMIT and research aircraft. They only see a spot when they pass over it, so plumes are snapshots, not a live feed.",
+  },
+  flares: {
+    what: "Places where gas is being burned off in an open flame instead of being sold or piped away.",
+    read: "Each orange dot is a flare site. A brighter glow means it burned on more of the nights in your flare time window.",
+    how: "Night-time heat detections from the VIIRS sensors on three weather satellites (NASA FIRMS). Hits within 500 m are grouped into one site.",
+  },
+  no2: {
+    what: "Nitrogen dioxide, a lung irritant from engines, compressors and flares that also helps form ozone smog.",
+    read: "Darker teal squares mean more NO₂ in the air column above that spot, averaged over the last 30 days. Compare an area with the basin median in the legend.",
+    how: "Measured daily by TROPOMI on Copernicus Sentinel-5P, gridded at about 2.5 km. It describes the whole air column, not street-level air.",
+  },
+  ch4: {
+    what: "Background methane building up over the basin as a whole, from many sources at once.",
+    read: "Darker magenta squares mean more methane, averaged over 60 days. It shows where gas collects, not which site released it. Turn it on with plumes off to see the pattern.",
+    how: "Measured by TROPOMI on Sentinel-5P, gridded at about 5 km. Clouds and bright desert ground leave gaps.",
+  },
+};
+
 const LAYERS: { key: LayerKey; title: string; blurb: string; swatch: string; file: string }[] = [
   { key: "plumes", title: "Methane plumes", blurb: "Leaks seen from orbit and aircraft", swatch: "swatch-plume", file: "plumes" },
   { key: "flares", title: "Gas flares", blurb: "Night-time heat sources", swatch: "swatch-flare", file: "flares" },
@@ -34,6 +59,7 @@ export default function Panel(props: Props) {
   const rangeText = plumeRangeLabel(plumeRange);
   const { isMobile } = props;
   const [collapsed, setCollapsed] = useState(false);
+  const [help, setHelp] = useState<string | null>(null);
   const touchY = useRef<number | null>(null);
 
   // On phones the map comes first: start as a peek and drop back to it after a search.
@@ -110,6 +136,10 @@ export default function Panel(props: Props) {
         <p className="kicker"><span className="pulse" /> Live map</p>
         <h1>What&apos;s near you?</h1>
         <p className="lede">Search an address, school or town, or tap any dot on the map.</p>
+        <p className="coverage-note">
+          <span className="coverage-chip">Coverage</span> The core Permian Basin: Midland, Odessa and the towns around
+          them, from Hobbs and Pecos to Big Spring and Fort Stockton.
+        </p>
       </header>
 
       <div className="peek">
@@ -153,7 +183,16 @@ export default function Panel(props: Props) {
       <section>
         <div className="section-head">
           <h2>Time window</h2>
+          <button className="help-btn" onClick={() => setHelp(help === "time" ? null : "time")} aria-expanded={help === "time"}>
+            {help === "time" ? "Hide help" : "What's this?"}
+          </button>
         </div>
+        {help === "time" && (
+          <div className="help-box">
+            <p><b>Flares</b> shows sites that burned on at least one night in the last 7, 30 or 90 days.</p>
+            <p><b>Plumes</b> shows leaks detected in the last 90 days, the last year, or ever. Instruments only pass overhead now and then, so a longer range shows more.</p>
+          </div>
+        )}
         <div className="range-row">
           <span className="range-label">Flares</span>
           <div className="segmented" role="radiogroup" aria-label="Flare time window">
@@ -179,6 +218,7 @@ export default function Panel(props: Props) {
       <section>
         <div className="section-head">
           <h2>Layers</h2>
+          <span className="muted">tap ⓘ to learn more</span>
         </div>
         {allPending && (
           <p className="notice">
@@ -201,6 +241,17 @@ export default function Panel(props: Props) {
                   <span className="layer-text">
                     <span className="layer-title">
                       {l.title}
+                      <button
+                        className={`info-btn ${help === l.key ? "on" : ""}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setHelp(help === l.key ? null : l.key);
+                        }}
+                        aria-expanded={help === l.key}
+                        aria-label={`About the ${l.title} layer`}
+                      >
+                        i
+                      </button>
                       {meta?.status === "stale" && <span className="pill pill-stale" title={meta.error ?? ""}>stale</span>}
                     </span>
                     <span className="layer-blurb">{l.blurb}</span>
@@ -215,6 +266,16 @@ export default function Panel(props: Props) {
                   </span>
                   <span className="toggle" aria-hidden="true" />
                 </label>
+                {help === l.key && (
+                  <dl className="layer-info">
+                    <dt>What it is</dt>
+                    <dd>{INFO[l.key].what}</dd>
+                    <dt>How to read it</dt>
+                    <dd>{INFO[l.key].read}</dd>
+                    <dt>Where it comes from</dt>
+                    <dd>{INFO[l.key].how}</dd>
+                  </dl>
+                )}
               </li>
             );
           })}

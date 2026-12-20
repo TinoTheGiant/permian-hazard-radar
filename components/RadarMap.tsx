@@ -17,7 +17,12 @@ const FALLBACK_STYLE: StyleSpecification = {
   layers: [{ id: "bg", type: "background", paint: { "background-color": "#ece9e3" } }],
 };
 
-const CENTER: [number, number] = [-102.25, 31.92];
+// Data coverage: the core Permian Basin around Midland–Odessa (matches the pipeline BBOX).
+const COVERAGE: [number, number, number, number] = [-104.2, 30.8, -100.8, 33.4];
+// Loose enough that a tall phone screen can still show the whole coverage area.
+const MAX_BOUNDS: [number, number, number, number] = [-108, 27, -97, 37];
+const coveragePadding = (phone: boolean) =>
+  phone ? { top: 50, left: 12, right: 12, bottom: 150 } : { top: 40, left: 420, right: 40, bottom: 40 };
 
 const DEFAULT_RANGE = {
   no2: { p5: 15, p95: 70 },
@@ -33,6 +38,7 @@ interface Props {
   focus: { lon: number; lat: number; id: number } | null;
   radiusKm: number;
   isMobile: boolean;
+  fullscreen: boolean;
 }
 
 function rampFor(key: "no2" | "ch4", data: RadarData): ExpressionSpecification {
@@ -95,7 +101,7 @@ function flarePopup(p: FlareProps, window: Window): string {
   </div>`;
 }
 
-export default function RadarMap({ data, visible, window, plumeRange, place, focus, radiusKm, isMobile }: Props) {
+export default function RadarMap({ data, visible, window, plumeRange, place, focus, radiusKm, isMobile, fullscreen }: Props) {
   const mobileRef = useRef(isMobile);
   mobileRef.current = isMobile;
   // Keep flown-to points clear of the panel: left side on desktop, bottom sheet on phones.
@@ -107,6 +113,8 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [installed, setInstalled] = useState(false);
+  const placeRef = useRef(place);
+  placeRef.current = place;
   const windowRef = useRef(window);
   windowRef.current = window;
 
@@ -129,8 +137,9 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
       map = new maplibregl.Map({
         container: container.current,
         style,
-        center: CENTER,
-        zoom: 7.6,
+        bounds: COVERAGE,
+        fitBoundsOptions: { padding: coveragePadding(globalThis.matchMedia("(max-width: 760px)").matches) },
+        maxBounds: MAX_BOUNDS,
         minZoom: 5,
         maxZoom: 15,
         attributionControl: false,
@@ -173,6 +182,23 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
       map.addSource("flares", { type: "geojson", data: data.flares });
       map.addSource("plumes", { type: "geojson", data: data.plumes });
       map.addSource("place-ring", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      const [w, so, e, n] = COVERAGE;
+      map.addSource("coverage", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: [
+            { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], [[w, so], [w, n], [e, n], [e, so], [w, so]]] } },
+          ],
+        },
+      });
+      // Fade everything outside the coverage area and outline its edge.
+      map.addLayer({ id: "coverage-mask", type: "fill", source: "coverage", paint: { "fill-color": "#f4f2ee", "fill-opacity": 0.55 } }, firstLabel);
+      map.addLayer({ id: "coverage-edge", type: "line", source: "coverage", paint: { "line-color": "#111111", "line-width": 1, "line-dasharray": [4, 3], "line-opacity": 0.55 } });
+      const tag = document.createElement("div");
+      tag.className = "coverage-tag";
+      tag.textContent = "Coverage area · core Permian Basin";
+      new maplibregl.Marker({ element: tag, anchor: "bottom-left" }).setLngLat([w, n]).addTo(map);
 
       map.addLayer({ id: "no2", type: "fill", source: "no2", paint: { "fill-color": rampFor("no2", data), "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0.9, 10, 0.55, 13, 0.3] } }, firstLabel);
       map.addLayer({ id: "ch4", type: "fill", source: "ch4", paint: { "fill-color": rampFor("ch4", data), "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0.9, 10, 0.55, 13, 0.3] } }, firstLabel);
@@ -307,5 +333,30 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
     mapRef.current.flyTo({ center: [focus.lon, focus.lat], zoom: 12.5, speed: 1.4, padding: padding() });
   }, [focus]);
 
-  return <div ref={container} className="map" aria-label="Map of industrial hazard detections around Midland and Odessa" />;
+  // Inside the scrolling page the map uses cooperative gestures; full-screen, it takes every gesture.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (fullscreen) map.cooperativeGestures.disable();
+    else map.cooperativeGestures.enable();
+    // The container just changed size: wait for layout, then re-frame the coverage area
+    // unless the user picked a place.
+    const raf = requestAnimationFrame(() => {
+      map.resize();
+      if (!placeRef.current) map.fitBounds(COVERAGE, { padding: coveragePadding(mobileRef.current), duration: 0 });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [fullscreen, mapReady]);
+
+  const resetView = () => mapRef.current?.fitBounds(COVERAGE, { padding: coveragePadding(mobileRef.current), duration: 900 });
+
+  return (
+    <>
+      <div ref={container} className="map" aria-label="Map of industrial hazard detections around Midland and Odessa" />
+      <button className="reset-view" onClick={resetView} aria-label="Show the whole coverage area">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+        <span>Whole area</span>
+      </button>
+    </>
+  );
 }
