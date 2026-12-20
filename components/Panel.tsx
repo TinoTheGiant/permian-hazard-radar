@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import AddressSearch from "./AddressSearch";
-import { cutoffTs, fmtKm, fmtRelative, summarizeNearby } from "@/lib/geo";
-import type { FlareProps, LayerKey, Place, RadarData, Window } from "@/lib/types";
+import { cutoffTs, fmtKm, fmtRelative, plumeRangeLabel, summarizeNearby } from "@/lib/geo";
+import type { FlareProps, LayerKey, Place, PlumeRange, RadarData, Window } from "@/lib/types";
 
 const LAYERS: { key: LayerKey; title: string; blurb: string; swatch: string }[] = [
   { key: "plumes", title: "Methane plumes", blurb: "Leaks seen from orbit and aircraft", swatch: "swatch-plume" },
@@ -19,6 +19,8 @@ interface Props {
   setVisible: (v: Record<LayerKey, boolean>) => void;
   window: Window;
   setWindow: (w: Window) => void;
+  plumeRange: PlumeRange;
+  setPlumeRange: (r: PlumeRange) => void;
   place: Place | null;
   setPlace: (p: Place | null) => void;
   onFocus: (lon: number, lat: number) => void;
@@ -27,12 +29,13 @@ interface Props {
 }
 
 export default function Panel(props: Props) {
-  const { data, visible, setVisible, window, setWindow, place, setPlace, onFocus, onMethods, radiusKm } = props;
+  const { data, visible, setVisible, window, setWindow, plumeRange, setPlumeRange, place, setPlace, onFocus, onMethods, radiusKm } = props;
+  const rangeText = plumeRangeLabel(plumeRange);
   const [collapsed, setCollapsed] = useState(false);
 
   const counts = useMemo(() => {
     if (!data) return null;
-    const cutoff = cutoffTs(window);
+    const cutoff = cutoffTs(plumeRange);
     const plumes = data.plumes.features.filter((f) => f.properties.ts >= cutoff);
     const nKey = `n${window}` as keyof FlareProps;
     const flares = data.flares.features.filter((f) => (f.properties[nKey] as number) > 0);
@@ -46,18 +49,18 @@ export default function Panel(props: Props) {
       no2: data.no2.features.length,
       ch4: data.ch4.features.length,
     };
-  }, [data, window]);
+  }, [data, window, plumeRange]);
 
   const nearby = useMemo(
-    () => (data && place ? summarizeNearby(data, place.lon, place.lat, window, radiusKm) : null),
-    [data, place, window, radiusKm],
+    () => (data && place ? summarizeNearby(data, place.lon, place.lat, window, plumeRange, radiusKm) : null),
+    [data, place, window, plumeRange, radiusKm],
   );
 
   const layerStat = (key: LayerKey): string => {
     const meta = data?.manifest.layers[key];
     if (!meta || meta.status === "pending") return "Awaiting first data run";
     if (!counts) return "";
-    if (key === "plumes") return `${counts.plumes} in the last ${window} days`;
+    if (key === "plumes") return `${counts.plumes.toLocaleString()} in ${rangeText}`;
     if (key === "flares") return `${counts.flares} sites active in ${window} days`;
     if (key === "no2" || key === "ch4") {
       return meta.period_start ? `${meta.period_start} → ${meta.period_end}` : "";
@@ -65,6 +68,7 @@ export default function Panel(props: Props) {
     return "";
   };
 
+  const flaresLoaded = data?.manifest.layers.flares?.status !== "pending";
   const allPending = data && Object.values(data.manifest.layers).every((l) => l.status === "pending");
 
   return (
@@ -87,12 +91,12 @@ export default function Panel(props: Props) {
           <h2>Within {radiusKm} km of {place.name}</h2>
           <div className="stats">
             <div className="stat">
-              <b className="c-flare">{nearby.flareSites}</b>
-              <span>flare sites active in {window} days</span>
+              <b className="c-flare">{flaresLoaded ? nearby.flareSites : "–"}</b>
+              <span>{flaresLoaded ? `flare sites active in ${window} days` : "flare data not loaded yet"}</span>
             </div>
             <div className="stat">
               <b className="c-plume">{nearby.plumes}</b>
-              <span>methane plumes in {window} days</span>
+              <span>methane plumes in {rangeText}</span>
             </div>
           </div>
           <ul className="facts">
@@ -116,12 +120,25 @@ export default function Panel(props: Props) {
         <div className="section-head">
           <h2>Time window</h2>
         </div>
-        <div className="segmented" role="radiogroup" aria-label="Time window">
-          {([7, 30, 90] as Window[]).map((w) => (
-            <button key={w} role="radio" aria-checked={window === w} className={window === w ? "on" : ""} onClick={() => setWindow(w)}>
-              {w} days
-            </button>
-          ))}
+        <div className="range-row">
+          <span className="range-label">Flares</span>
+          <div className="segmented" role="radiogroup" aria-label="Flare time window">
+            {([7, 30, 90] as Window[]).map((w) => (
+              <button key={w} role="radio" aria-checked={window === w} className={window === w ? "on" : ""} onClick={() => setWindow(w)}>
+                {w} days
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="range-row">
+          <span className="range-label">Plumes</span>
+          <div className="segmented" role="radiogroup" aria-label="Plume time range">
+            {([[90, "90 days"], [365, "1 year"], [0, "All"]] as [PlumeRange, string][]).map(([r, label]) => (
+              <button key={r} role="radio" aria-checked={plumeRange === r} className={plumeRange === r ? "on" : ""} onClick={() => setPlumeRange(r)}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -166,7 +183,7 @@ export default function Panel(props: Props) {
       {counts && counts.biggest.length > 0 && (
         <section>
           <div className="section-head">
-            <h2>Largest plumes, last {window} days</h2>
+            <h2>Largest plumes, {rangeText}</h2>
             <span className="muted">{Math.round(counts.totalKgH).toLocaleString()} kg/h total</span>
           </div>
           <ol className="ranked">

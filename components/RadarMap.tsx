@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { circle, cutoffTs } from "@/lib/geo";
-import type { FlareProps, LayerKey, Place, PlumeProps, RadarData, Window } from "@/lib/types";
+import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Window } from "@/lib/types";
 
 const BASEMAP = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
@@ -26,6 +26,7 @@ interface Props {
   data: RadarData | null;
   visible: Record<LayerKey, boolean>;
   window: Window;
+  plumeRange: PlumeRange;
   place: Place | null;
   focus: { lon: number; lat: number; id: number } | null;
   radiusKm: number;
@@ -91,7 +92,7 @@ function flarePopup(p: FlareProps, window: Window): string {
   </div>`;
 }
 
-export default function RadarMap({ data, visible, window, place, focus, radiusKm }: Props) {
+export default function RadarMap({ data, visible, window, plumeRange, place, focus, radiusKm }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -251,7 +252,7 @@ export default function RadarMap({ data, visible, window, place, focus, radiusKm
     show("plumes", visible.plumes);
     show("plumes-halo", visible.plumes);
 
-    const plumeFilter: ExpressionSpecification = [">=", ["get", "ts"], cutoffTs(window)];
+    const plumeFilter: ExpressionSpecification = [">=", ["get", "ts"], cutoffTs(plumeRange)];
     map.setFilter("plumes", plumeFilter);
     map.setFilter("plumes-halo", plumeFilter);
     const nKey = `n${window}`;
@@ -261,7 +262,7 @@ export default function RadarMap({ data, visible, window, place, focus, radiusKm
     map.setPaintProperty("flares-glow", "circle-opacity", [
       "interpolate", ["linear"], ["/", ["get", nKey], window], 0, 0.15, 0.5, 0.45, 1, 0.75,
     ]);
-  }, [visible, window, installed]);
+  }, [visible, window, plumeRange, installed]);
 
   // Address marker and radius ring.
   useEffect(() => {
