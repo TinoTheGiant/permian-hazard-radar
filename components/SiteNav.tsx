@@ -9,7 +9,7 @@ const LINKS = [
   { href: "#data", label: "Data" },
 ];
 
-export default function SiteNav({ onMethods }: { onMethods: () => void }) {
+export default function SiteNav({ onMethods, onOpenMap }: { onMethods: () => void; onOpenMap: (e: { preventDefault: () => void }) => void }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(globalThis.scrollY > 8);
@@ -38,7 +38,7 @@ export default function SiteNav({ onMethods }: { onMethods: () => void }) {
           <button onClick={onMethods}>Methods</button>
         </li>
       </ul>
-      <a className="btn btn-ink btn-sm" href="#map">
+      <a className="btn btn-ink btn-sm" href="#map" onClick={onOpenMap}>
         Explore the map <span aria-hidden="true">→</span>
       </a>
     </nav>

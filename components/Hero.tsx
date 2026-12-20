@@ -13,7 +13,7 @@ function Stat({ value, label, tone }: { value: string; label: string; tone: stri
   );
 }
 
-export default function Hero({ data }: { data: RadarData | null }) {
+export default function Hero({ data, onOpenMap }: { data: RadarData | null; onOpenMap: (e: { preventDefault: () => void }) => void }) {
   const stats = useMemo(() => {
     if (!data) return null;
     const m = data.manifest.layers;
@@ -39,10 +39,10 @@ export default function Hero({ data }: { data: RadarData | null }) {
         <p className="hero-lede">
           Methane leaks, gas flares and dirty air don&apos;t show up from the street. Satellites see them every day. This
           radar puts their public data on one map, so anyone in the Permian Basin can check what&apos;s happening near
-          home.
+          home. It covers the core of the basin: Midland, Odessa and the oil towns around them.
         </p>
         <div className="hero-ctas">
-          <a className="btn btn-ink" href="#map">
+          <a className="btn btn-ink" href="#map" onClick={onOpenMap}>
             Check your area <span aria-hidden="true">→</span>
           </a>
           <a className="btn btn-ghost" href="#how">
