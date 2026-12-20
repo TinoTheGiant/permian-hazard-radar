@@ -201,20 +201,63 @@ section h2, .nearby h2 { margin: 0; font-size: 12px; font-weight: 600; letter-sp
 .sources a { color: var(--accent); }
 .fine { font-size: 12px; color: var(--muted) !important; margin-top: 20px; }
 
-/* ---------- mobile: panel becomes a bottom sheet ---------- */
+.expand-cta, .legend-toggle, .legend-close { display: none; }
+
+/* ---------- mobile: map first, panel becomes a bottom sheet ---------- */
 @media (max-width: 760px) {
+  .app { height: 100dvh; }
   .panel {
-    top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 62vh;
-    border-radius: 18px 18px 0 0; padding: 8px 18px 16px; gap: 14px;
-    transition: max-height 0.3s ease;
+    top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 78dvh;
+    border-radius: 20px 20px 0 0; border-bottom: 0; padding: 4px 16px calc(14px + env(safe-area-inset-bottom)); gap: 14px;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
+    overscroll-behavior: contain;
   }
-  .panel.collapsed { max-height: 168px; overflow: hidden; }
-  .panel-handle { display: grid; place-items: center; height: 22px; background: none; border: 0; cursor: pointer; flex: none; }
-  .panel-handle span { width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); }
-  .panel header h1 { font-size: 21px; }
+  .panel-handle { display: grid; place-items: center; height: 26px; margin: 0 -16px -6px; background: none; border: 0; cursor: grab; flex: none; touch-action: none; }
+  .panel-handle span { width: 44px; height: 5px; border-radius: 3px; background: var(--line-strong); }
+  .panel header h1 { font-size: 20px; margin: 4px 0 0; }
   .lede { display: none; }
-  .legend { top: 10px; right: 10px; left: auto; width: 200px; font-size: 11px; padding: 10px; }
+  .kicker { font-size: 10px; }
+
+  /* collapsed: only the peek strip shows, sized to its content */
+  .panel.collapsed { overflow: hidden; gap: 12px; }
+  .panel.collapsed > :not(.peek) { display: none; }
+  .panel.collapsed header h1 { font-size: 17px; }
+  .panel.collapsed .presets { display: none; }
+  .panel.collapsed .nearby { padding: 10px 12px; }
+  .panel.collapsed .stats { margin: 8px 0 4px; }
+  .panel.collapsed .stat b { font-size: 26px; }
+  .expand-cta {
+    display: flex; justify-content: center; gap: 6px; width: 100%; padding: 11px 0; margin-top: -2px;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); border-radius: 10px;
+    font-size: 13px; color: var(--muted); cursor: pointer;
+  }
+
+  /* touch targets */
+  .search-box { height: 48px; }
+  .search-box input { font-size: 16px; } /* 16px stops iOS from zooming the page on focus */
+  .presets button { padding: 8px 12px; font-size: 13px; }
+  .segmented button { padding: 10px 0; font-size: 14px; }
+  .layer { padding: 12px; }
+  .ranked button { padding: 10px; }
+  .search-results button { padding: 12px 10px; font-size: 15px; }
+
+  /* legend: a small pill until opened */
+  .legend { top: calc(10px + env(safe-area-inset-top)); right: 10px; left: auto; width: 210px; font-size: 11px; padding: 10px 12px; }
   .legend-row .muted { display: none; }
-  .maplibregl-ctrl-bottom-right { bottom: 62vh; }
-  .modal { padding: 24px 20px; }
+  .legend-close { display: block; position: absolute; top: 2px; right: 6px; background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; padding: 4px; cursor: pointer; }
+  .legend-toggle {
+    display: flex; align-items: center; gap: 6px; position: absolute; z-index: 2;
+    top: calc(10px + env(safe-area-inset-top)); right: 10px; padding: 8px 12px;
+    background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; cursor: pointer;
+  }
+  .legend-toggle .dot { width: 8px; height: 8px; }
+
+  .maplibregl-ctrl-top-left { top: env(safe-area-inset-top); }
+  .radar-popup .maplibregl-popup-content { padding: 12px 14px; }
+  .pop-big { font-size: 21px; }
+
+  .modal-backdrop { padding: 0; align-items: end; }
+  .modal { max-height: 92dvh; border-radius: 18px 18px 0 0; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); font-size: 14px; }
+  .modal h2 { font-size: 23px; }
 }

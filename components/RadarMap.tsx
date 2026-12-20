@@ -30,6 +30,7 @@ interface Props {
   place: Place | null;
   focus: { lon: number; lat: number; id: number } | null;
   radiusKm: number;
+  isMobile: boolean;
 }
 
 function rampFor(key: "no2" | "ch4", data: RadarData): ExpressionSpecification {
@@ -92,7 +93,14 @@ function flarePopup(p: FlareProps, window: Window): string {
   </div>`;
 }
 
-export default function RadarMap({ data, visible, window, plumeRange, place, focus, radiusKm }: Props) {
+export default function RadarMap({ data, visible, window, plumeRange, place, focus, radiusKm, isMobile }: Props) {
+  const mobileRef = useRef(isMobile);
+  mobileRef.current = isMobile;
+  // Keep flown-to points clear of the panel: left side on desktop, bottom sheet on phones.
+  const padding = () =>
+    mobileRef.current
+      ? { top: 60, left: 20, right: 20, bottom: Math.round(globalThis.innerHeight * 0.42) }
+      : { top: 40, left: 420, right: 40, bottom: 40 };
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -123,9 +131,14 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         zoom: 7.6,
         minZoom: 5,
         maxZoom: 15,
-        attributionControl: { compact: true },
+        attributionControl: false,
+        dragRotate: false,
+        pitchWithRotate: false,
       });
-      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+      map.touchZoomRotate.disableRotation();
+      const phone = globalThis.matchMedia("(max-width: 760px)").matches;
+      map.addControl(new maplibregl.AttributionControl({ compact: true }), phone ? "top-left" : "bottom-right");
+      if (!phone) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
       map.on("load", () => {
         mapRef.current = map;
         setMapReady(true);
@@ -218,7 +231,7 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         },
       });
 
-      const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "280px", className: "radar-popup" });
+      const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "min(280px, 86vw)", className: "radar-popup", focusAfterOpen: false });
       map.on("click", "plumes", (e) => {
         const f = e.features?.[0];
         if (!f) return;
@@ -275,7 +288,7 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
       el.className = "place-marker";
       marker = new maplibregl.Marker({ element: el }).setLngLat([place.lon, place.lat]).addTo(map);
       ring?.setData(circle(place.lon, place.lat, radiusKm));
-      map.flyTo({ center: [place.lon, place.lat], zoom: 11, speed: 1.4 });
+      map.flyTo({ center: [place.lon, place.lat], zoom: 11, speed: 1.4, padding: padding() });
     } else {
       ring?.setData({ type: "FeatureCollection", features: [] });
     }
@@ -286,7 +299,7 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
 
   useEffect(() => {
     if (!focus || !mapRef.current) return;
-    mapRef.current.flyTo({ center: [focus.lon, focus.lat], zoom: 12.5, speed: 1.4 });
+    mapRef.current.flyTo({ center: [focus.lon, focus.lat], zoom: 12.5, speed: 1.4, padding: padding() });
   }, [focus]);
 
   return <div ref={container} className="map" aria-label="Map of industrial hazard detections around Midland and Odessa" />;

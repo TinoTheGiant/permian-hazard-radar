@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AddressSearch from "./AddressSearch";
 import { cutoffTs, fmtKm, fmtRelative, plumeRangeLabel, summarizeNearby } from "@/lib/geo";
 import type { FlareProps, LayerKey, Place, PlumeRange, RadarData, Window } from "@/lib/types";
@@ -26,12 +26,29 @@ interface Props {
   onFocus: (lon: number, lat: number) => void;
   onMethods: () => void;
   radiusKm: number;
+  isMobile: boolean;
 }
 
 export default function Panel(props: Props) {
   const { data, visible, setVisible, window, setWindow, plumeRange, setPlumeRange, place, setPlace, onFocus, onMethods, radiusKm } = props;
   const rangeText = plumeRangeLabel(plumeRange);
+  const { isMobile } = props;
   const [collapsed, setCollapsed] = useState(false);
+  const touchY = useRef<number | null>(null);
+
+  // On phones the map comes first: start as a peek and drop back to it after a search.
+  useEffect(() => setCollapsed(isMobile), [isMobile]);
+  const choosePlace = (p: Place | null) => {
+    setPlace(p);
+    if (isMobile && p) {
+      setCollapsed(true);
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
+  };
+  const focusPlume = (lon: number, lat: number) => {
+    onFocus(lon, lat);
+    if (isMobile) setCollapsed(true);
+  };
 
   const counts = useMemo(() => {
     if (!data) return null;
@@ -72,11 +89,24 @@ export default function Panel(props: Props) {
   const allPending = data && Object.values(data.manifest.layers).every((l) => l.status === "pending");
 
   return (
-    <aside className={`panel ${collapsed ? "collapsed" : ""}`}>
-      <button className="panel-handle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand panel" : "Collapse panel"}>
+    <aside className={`panel ${collapsed ? "collapsed" : ""}`} aria-label="Map controls">
+      <button
+        className="panel-handle peek"
+        onClick={() => setCollapsed(!collapsed)}
+        onTouchStart={(e) => (touchY.current = e.touches[0].clientY)}
+        onTouchEnd={(e) => {
+          if (touchY.current == null) return;
+          const dy = e.changedTouches[0].clientY - touchY.current;
+          touchY.current = null;
+          if (dy < -25) setCollapsed(false);
+          else if (dy > 25) setCollapsed(true);
+        }}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? "Show layers and filters" : "Hide layers and filters"}
+      >
         <span />
       </button>
-      <header>
+      <header className="peek">
         <p className="kicker"><span className="pulse" /> Permian Hazard Radar</p>
         <h1>The invisible side of the oil patch</h1>
         <p className="lede">
@@ -84,10 +114,12 @@ export default function Panel(props: Props) {
         </p>
       </header>
 
-      <AddressSearch onSelect={setPlace} />
+      <div className="peek">
+        <AddressSearch onSelect={choosePlace} onFocus={() => isMobile && setCollapsed(false)} />
+      </div>
 
       {nearby && place && (
-        <section className="nearby" aria-live="polite">
+        <section className="nearby peek" aria-live="polite">
           <h2>Within {radiusKm} km of {place.name}</h2>
           <div className="stats">
             <div className="stat">
@@ -189,7 +221,7 @@ export default function Panel(props: Props) {
           <ol className="ranked">
             {counts.biggest.map((f) => (
               <li key={f.properties.id}>
-                <button onClick={() => onFocus(f.geometry.coordinates[0], f.geometry.coordinates[1])}>
+                <button onClick={() => focusPlume(f.geometry.coordinates[0], f.geometry.coordinates[1])}>
                   <span className="rank-val">{f.properties.emission?.toLocaleString() ?? "?"} <small>kg/h</small></span>
                   <span className="rank-meta">{f.properties.date} · {f.properties.instrument}</span>
                 </button>
@@ -197,6 +229,12 @@ export default function Panel(props: Props) {
             ))}
           </ol>
         </section>
+      )}
+
+      {collapsed && (
+        <button className="peek expand-cta" onClick={() => setCollapsed(false)}>
+          Layers, time range &amp; biggest plumes <span aria-hidden="true">▴</span>
+        </button>
       )}
 
       <footer>

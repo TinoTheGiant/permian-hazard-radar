@@ -32,6 +32,15 @@ export default function Radar() {
   const [focus, setFocus] = useState<{ lon: number; lat: number; id: number } | null>(null);
   const [methods, setMethods] = useState(false);
   const radiusKm = 5;
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const mq = globalThis.matchMedia("(max-width: 760px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -52,7 +61,7 @@ export default function Radar() {
 
   return (
     <main className="app">
-      <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} radiusKm={radiusKm} />
+      <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} radiusKm={radiusKm} isMobile={isMobile} />
       <Panel
         data={data}
         loadError={loadError}
@@ -67,8 +76,9 @@ export default function Radar() {
         onFocus={(lon, lat) => setFocus({ lon, lat, id: Date.now() })}
         onMethods={() => setMethods(true)}
         radiusKm={radiusKm}
+        isMobile={isMobile}
       />
-      <Legend data={data} visible={visible} />
+      <Legend data={data} visible={visible} isMobile={isMobile} />
       {methods && <Methods manifest={data?.manifest ?? null} onClose={() => setMethods(false)} />}
     </main>
   );
