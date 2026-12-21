@@ -21,6 +21,9 @@ export interface LayerMeta {
   period_end?: string;
   p5?: number;
   p50?: number;
+  basin_p5?: number;
+  basin_p50?: number;
+  basin_p95?: number;
   p95?: number;
 }
 

@@ -23,7 +23,8 @@ from typing import Any, Iterable
 import requests
 
 from . import geojson
-from .config import BBOX, CACHE_DIR, FLARE_HISTORY_DAYS, USER_AGENT, WINDOWS
+from .region import in_region
+from .config import TEXAS_BBOX, CACHE_DIR, FLARE_HISTORY_DAYS, USER_AGENT, WINDOWS
 
 FIRMS_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv/{key}/{source}/{bbox}/{days}"
 SOURCES = ("VIIRS_SNPP_NRT", "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT")
@@ -76,13 +77,13 @@ def parse_firms_csv(text: str) -> list[Detection]:
 def fetch_recent(map_key: str, days: int = 5, session: requests.Session | None = None) -> list[Detection]:
     session = session or requests.Session()
     session.headers.setdefault("User-Agent", USER_AGENT)
-    bbox = ",".join(str(v) for v in BBOX)
+    bbox = ",".join(str(v) for v in TEXAS_BBOX)
     detections: list[Detection] = []
     for source in SOURCES:
         url = FIRMS_URL.format(key=map_key, source=source, bbox=bbox, days=days)
         resp = session.get(url, timeout=120)
         resp.raise_for_status()
-        detections.extend(parse_firms_csv(resp.text))
+        detections.extend(d for d in parse_firms_csv(resp.text) if in_region(d.lon, d.lat))
     return detections
 
 

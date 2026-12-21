@@ -3,6 +3,15 @@ import type { CellProps, FlareProps, PlumeProps, PlumeRange, RadarData, Window }
 
 const R = 6371; // km
 
+/** The Permian focus box (matches the pipeline BBOX); data outside it covers the rest of Texas. */
+export const BASIN: [number, number, number, number] = [-104.2, 30.8, -100.8, 33.4];
+/** Texas, for framing the statewide view. */
+export const TEXAS: [number, number, number, number] = [-106.65, 25.84, -93.51, 36.5];
+
+export function inBasin(lon: number, lat: number): boolean {
+  return lon >= BASIN[0] && lon <= BASIN[2] && lat >= BASIN[1] && lat <= BASIN[3];
+}
+
 export function distanceKm(lon1: number, lat1: number, lon2: number, lat2: number): number {
   const toRad = Math.PI / 180;
   const dLat = (lat2 - lat1) * toRad;
@@ -50,6 +59,7 @@ export interface NearbySummary {
   nearestPlume: { km: number; props: PlumeProps } | null;
   no2: number | null;
   no2Median: number | null;
+  medianLabel: string;
   ch4: number | null;
   ch4Median: number | null;
 }
@@ -97,7 +107,8 @@ export function summarizeNearby(
     plumes,
     nearestPlume,
     no2: cellValueAt(data.no2.features, lon, lat),
-    no2Median: data.manifest.layers.no2?.p50 ?? null,
+    no2Median: (inBasin(lon, lat) ? data.manifest.layers.no2?.basin_p50 : null) ?? data.manifest.layers.no2?.p50 ?? null,
+    medianLabel: inBasin(lon, lat) && data.manifest.layers.no2?.basin_p50 != null ? "the Permian Basin median" : "the Texas median",
     ch4: cellValueAt(data.ch4.features, lon, lat),
     ch4Median: data.manifest.layers.ch4?.p50 ?? null,
   };

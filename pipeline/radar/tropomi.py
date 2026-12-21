@@ -20,7 +20,8 @@ from datetime import date, timedelta
 from typing import Any
 
 from . import geojson
-from .config import BBOX
+from .config import BBOX, TEXAS_BBOX
+from .region import in_basin, in_texas
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,8 @@ class Product:
     collection: str
     band: str
     days: int  # averaging window
-    cell: float  # grid size in degrees
+    cell: float  # grid size in degrees inside the Permian focus box
+    state_cell: float  # coarser grid size for the rest of Texas
     scale: float  # multiply raw values by this
     unit: str
     label: str
@@ -42,6 +44,7 @@ PRODUCTS = {
         band="tropospheric_NO2_column_number_density",
         days=30,
         cell=0.025,
+        state_cell=0.1,
         scale=1e6,  # mol/m² -> µmol/m²
         unit="µmol/m²",
         label="Tropospheric NO₂",
@@ -52,6 +55,7 @@ PRODUCTS = {
         band="CH4_column_volume_mixing_ratio_dry_air",
         days=60,  # methane retrievals are sparser, so average longer
         cell=0.05,
+        state_cell=0.1,
         scale=1.0,
         unit="ppb",
         label="Column methane",
@@ -138,31 +142,50 @@ def percentiles(features: list[dict[str, Any]], qs: tuple[float, ...] = (0.05, 0
     return out
 
 
+def _sample(ee: Any, mean: Any, bbox: tuple[float, ...], cell: float, scale: float) -> list[dict[str, Any]]:
+    region = ee.Geometry.Rectangle(list(bbox), proj="EPSG:4326", geodesic=False)
+    grid = ee.Projection("EPSG:4326").scale(cell, cell)
+    stack = mean.addBands(ee.Image.pixelLonLat()).reproject(grid)
+    props = stack.sampleRectangle(region=region, defaultValue=NODATA).getInfo()["properties"]
+    return cells_from_samples(props["longitude"], props["latitude"], props["v"], cell, scale)
+
+
+def _center(feature: dict[str, Any]) -> tuple[float, float]:
+    ring = feature["geometry"]["coordinates"][0]
+    return (ring[0][0] + ring[2][0]) / 2, (ring[0][1] + ring[2][1]) / 2
+
+
+def combine(basin: list[dict[str, Any]], state: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Fine cells for the focus box, plus coarse cells elsewhere in Texas (none overlapping the box)."""
+    rest = [f for f in state if not in_basin(*_center(f)) and in_texas(*_center(f))]
+    return basin + rest
+
+
 def fetch_product(ee: Any, product: Product, today: date) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     # OFFL products arrive a few days late, so end the window a few days back.
     end = today - timedelta(days=3)
     start = end - timedelta(days=product.days)
-    region = ee.Geometry.Rectangle(list(BBOX), proj="EPSG:4326", geodesic=False)
     mean = (
         ee.ImageCollection(product.collection)
         .select(product.band)
         .filterDate(start.isoformat(), end.isoformat())
-        .filterBounds(region)
+        .filterBounds(ee.Geometry.Rectangle(list(TEXAS_BBOX), proj="EPSG:4326", geodesic=False))
         .mean()
         .rename("v")
     )
-    grid = ee.Projection("EPSG:4326").scale(product.cell, product.cell)
-    stack = mean.addBands(ee.Image.pixelLonLat()).reproject(grid)
-    sample = stack.sampleRectangle(region=region, defaultValue=NODATA).getInfo()
-    props = sample["properties"]
-    features = cells_from_samples(props["longitude"], props["latitude"], props["v"], product.cell, product.scale)
+    basin = _sample(ee, mean, BBOX, product.cell, product.scale)
+    state = _sample(ee, mean, TEXAS_BBOX, product.state_cell, product.scale)
+    features = combine(basin, state)
+    basin_stats = {f"basin_{k}": v for k, v in percentiles(basin).items()}
     meta = {
         "period_start": start.isoformat(),
         "period_end": end.isoformat(),
         "unit": product.unit,
         "label": product.label,
         "cell_deg": product.cell,
+        "state_cell_deg": product.state_cell,
         **percentiles(features),
+        **basin_stats,
     }
     return features, meta
 

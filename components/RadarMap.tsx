@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
-import { circle, cutoffTs } from "@/lib/geo";
+import { BASIN, TEXAS, circle, cutoffTs } from "@/lib/geo";
 import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Window } from "@/lib/types";
 
 // OpenFreeMap: free, no API key. (CARTO's CDN now returns "API KEY REQUIRED"
@@ -17,10 +17,10 @@ const FALLBACK_STYLE: StyleSpecification = {
   layers: [{ id: "bg", type: "background", paint: { "background-color": "#ece9e3" } }],
 };
 
-// Data coverage: the core Permian Basin around Midland–Odessa (matches the pipeline BBOX).
-const COVERAGE: [number, number, number, number] = [-104.2, 30.8, -100.8, 33.4];
-// Loose enough that a tall phone screen can still show the whole coverage area.
-const MAX_BOUNDS: [number, number, number, number] = [-108, 27, -97, 37];
+// The Permian focus box (sharp data) opens the map; users can zoom out to all of Texas.
+const COVERAGE = BASIN;
+// Loose enough that a phone can still frame all of Texas.
+const MAX_BOUNDS: [number, number, number, number] = [-118, 18, -82, 43];
 const coveragePadding = (phone: boolean) =>
   phone ? { top: 50, left: 12, right: 12, bottom: 150 } : { top: 40, left: 420, right: 40, bottom: 40 };
 
@@ -140,7 +140,7 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         bounds: COVERAGE,
         fitBoundsOptions: { padding: coveragePadding(globalThis.matchMedia("(max-width: 760px)").matches) },
         maxBounds: MAX_BOUNDS,
-        minZoom: 5,
+        minZoom: 3.5,
         maxZoom: 15,
         attributionControl: false,
         dragRotate: false,
@@ -188,16 +188,30 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         data: {
           type: "FeatureCollection",
           features: [
-            { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], [[w, so], [w, n], [e, n], [e, so], [w, so]]] } },
+            { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[w, so], [w, n], [e, n], [e, so], [w, so]]] } },
           ],
         },
       });
-      // Fade everything outside the coverage area and outline its edge.
-      map.addLayer({ id: "coverage-mask", type: "fill", source: "coverage", paint: { "fill-color": "#f4f2ee", "fill-opacity": 0.55 } }, firstLabel);
-      map.addLayer({ id: "coverage-edge", type: "line", source: "coverage", paint: { "line-color": "#111111", "line-width": 1, "line-dasharray": [4, 3], "line-opacity": 0.55 } });
+      // Texas: fade everything outside the state and draw its border.
+      map.addSource("texas", { type: "geojson", data: "data/texas.geojson" });
+      map.addLayer({ id: "texas-edge", type: "line", source: "texas", paint: { "line-color": "#111111", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 8, 1.4], "line-opacity": 0.45 } });
+      void fetch("data/texas.geojson")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((tx) => {
+          const ring = tx?.features?.[0]?.geometry?.coordinates?.[0];
+          if (!ring || !map.getStyle()) return;
+          map.addSource("outside-texas", {
+            type: "geojson",
+            data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], ring] } },
+          });
+          map.addLayer({ id: "outside-texas", type: "fill", source: "outside-texas", paint: { "fill-color": "#f4f2ee", "fill-opacity": 0.5 } }, "no2");
+        })
+        .catch(() => {});
+      // The Permian focus box stays drawn at every zoom.
+      map.addLayer({ id: "coverage-edge", type: "line", source: "coverage", paint: { "line-color": "#111111", "line-width": 1.2, "line-dasharray": [4, 3], "line-opacity": 0.7 } });
       const tag = document.createElement("div");
       tag.className = "coverage-tag";
-      tag.textContent = "Coverage area · core Permian Basin";
+      tag.textContent = "Permian Basin · focus zone";
       new maplibregl.Marker({ element: tag, anchor: "bottom-left" }).setLngLat([w, n]).addTo(map);
 
       map.addLayer({ id: "no2", type: "fill", source: "no2", paint: { "fill-color": rampFor("no2", data), "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0.9, 10, 0.55, 13, 0.3] } }, firstLabel);
@@ -247,7 +261,7 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
           "circle-color": "#7c3aed",
           "circle-opacity": 0.14,
           "circle-blur": 0.6,
-          "circle-radius": ["interpolate", ["linear"], ["coalesce", ["get", "emission"], 200], 100, 8, 500, 14, 2000, 24, 10000, 40],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, ["interpolate", ["linear"], ["coalesce", ["get", "emission"], 200], 100, 2.8, 500, 4.9, 2000, 8.4, 10000, 14.0], 8, ["interpolate", ["linear"], ["coalesce", ["get", "emission"], 200], 100, 8, 500, 14, 2000, 24, 10000, 40]],
         },
       });
       map.addLayer({
@@ -258,7 +272,7 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
           "circle-color": "#7c3aed",
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 1.5,
-          "circle-radius": ["interpolate", ["linear"], ["coalesce", ["get", "emission"], 200], 100, 3, 500, 5, 2000, 8, 10000, 13],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, ["interpolate", ["linear"], ["coalesce", ["get", "emission"], 200], 100, 1.0, 500, 1.8, 2000, 2.8, 10000, 4.5], 8, ["interpolate", ["linear"], ["coalesce", ["get", "emission"], 200], 100, 3, 500, 5, 2000, 8, 10000, 13]],
         },
       });
 
@@ -349,14 +363,21 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
   }, [fullscreen, mapReady]);
 
   const resetView = () => mapRef.current?.fitBounds(COVERAGE, { padding: coveragePadding(mobileRef.current), duration: 900 });
+  const texasView = () => mapRef.current?.fitBounds(TEXAS, { padding: coveragePadding(mobileRef.current), duration: 900 });
 
   return (
     <>
       <div ref={container} className="map" aria-label="Map of industrial hazard detections around Midland and Odessa" />
-      <button className="reset-view" onClick={resetView} aria-label="Show the whole coverage area">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-        <span>Whole area</span>
-      </button>
+      <div className="view-switch" role="group" aria-label="Map view">
+        <button className="reset-view" onClick={resetView} aria-label="Zoom to the Permian Basin focus zone">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+          <span>Permian</span>
+        </button>
+        <button className="reset-view" onClick={texasView} aria-label="Zoom out to all of Texas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4M17 12h4M12 3v4M12 17v4" /><circle cx="12" cy="12" r="5" /></svg>
+          <span>All Texas</span>
+        </button>
+      </div>
     </>
   );
 }

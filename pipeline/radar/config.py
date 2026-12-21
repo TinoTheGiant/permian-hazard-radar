@@ -9,6 +9,11 @@ from pathlib import Path
 # 0.025 so the TROPOMI grids line up with them exactly.
 BBOX: tuple[float, float, float, float] = (-104.2, 30.8, -100.8, 33.4)
 
+# Statewide context: everything inside Texas is fetched too, at a coarser grid
+# for the TROPOMI layers. Edges are multiples of 0.1 so the grid lines up.
+TEXAS_BBOX: tuple[float, float, float, float] = (-106.7, 25.8, -93.5, 36.6)
+TEXAS_OUTLINE = Path(__file__).resolve().parent / "texas.geojson"
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_DATA = REPO_ROOT / "public" / "data"
 CACHE_DIR = REPO_ROOT / "data" / "cache"
