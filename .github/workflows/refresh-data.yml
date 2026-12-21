@@ -49,5 +49,10 @@ jobs:
             echo "No data changes."
           else
             git commit -m "data: refresh $(date -u +%Y-%m-%d)"
-            git push
+            # main may have moved while the pipeline ran (e.g. a PR merged): replay on top and retry
+            for i in 1 2 3; do
+              git pull --rebase -X theirs origin main && git push && exit 0
+              sleep $((i * 10))
+            done
+            exit 1
           fi
