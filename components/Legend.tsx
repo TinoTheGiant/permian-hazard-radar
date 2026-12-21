@@ -35,6 +35,16 @@ export default function Legend({ data, visible, isMobile }: { data: RadarData | 
           <span className="sq sq-hot" /> Hotspot <span className="muted">(densest detections)</span>
         </div>
       )}
+      {visible.quakes && data.manifest.layers.quakes?.status !== undefined && data.manifest.layers.quakes.status !== "pending" && (
+        <div className="legend-row">
+          <span className="dot dot-quake" /> Earthquake <span className="muted">(bigger = stronger)</span>
+        </div>
+      )}
+      {visible.disposal && data.manifest.layers.disposal?.status !== undefined && data.manifest.layers.disposal.status !== "pending" && (
+        <div className="legend-row">
+          <span className="dot dot-disposal" /> Disposal or injection well
+        </div>
+      )}
       {shown.map(({ key, cls }) => {
         const m = data.manifest.layers[key];
         return (

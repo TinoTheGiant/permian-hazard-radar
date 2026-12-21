@@ -28,6 +28,16 @@ const INFO: Record<LayerKey, LayerInfo> = {
     read: "Darker magenta squares mean more methane, averaged over 60 days. It shows where gas collects, not which site released it. Turn it on with plumes off to see the pattern.",
     how: "Measured by TROPOMI on Sentinel-5P, gridded at about 5 km. Clouds and bright desert ground leave gaps.",
   },
+  quakes: {
+    what: "Earthquakes of magnitude 2 and up since 2017. West Texas went from a handful a year to hundreds, and state studies tie many of them to wastewater injected deep underground.",
+    read: "Each cyan ring is one quake; bigger rings are stronger. Tap one for its size, depth and how many disposal wells lie within 10 km. Nearby wells are context: they do not prove a well caused that quake.",
+    how: "USGS earthquake catalogue, which includes the TexNet seismic network run by the Bureau of Economic Geology at UT Austin. Refreshed daily.",
+  },
+  disposal: {
+    what: "Wells that pump fluid back underground: mostly salty wastewater that comes up with oil, plus water injected to push more oil out.",
+    read: "Each small gray dot is one injection or disposal well. Turn it on with earthquakes to see where the two overlap.",
+    how: "Texas Railroad Commission well map, every well whose map symbol is an injection or disposal type. Refreshed weekly. It shows where wells are, not how much each one injects.",
+  },
 };
 
 const LAYERS: { key: LayerKey; title: string; blurb: string; swatch: string; file: string; fmt: string }[] = [
@@ -35,6 +45,8 @@ const LAYERS: { key: LayerKey; title: string; blurb: string; swatch: string; fil
   { key: "flares", title: "Gas flares", blurb: "Night-time heat sources", swatch: "swatch-flare", file: "flares.geojson", fmt: "GeoJSON" },
   { key: "no2", title: "Nitrogen dioxide", blurb: "30-day average, ~2.5 km grid statewide", swatch: "swatch-no2", file: "no2.grid.json", fmt: "Grid" },
   { key: "ch4", title: "Regional methane", blurb: "60-day average, ~5 km grid statewide", swatch: "swatch-ch4", file: "ch4.grid.json", fmt: "Grid" },
+  { key: "quakes", title: "Earthquakes", blurb: "Magnitude 2+ since 2017", swatch: "swatch-quake", file: "quakes.geojson", fmt: "GeoJSON" },
+  { key: "disposal", title: "Disposal wells", blurb: "Injection and wastewater disposal wells", swatch: "swatch-disposal", file: "disposal.json", fmt: "JSON" },
 ];
 
 interface Props {
@@ -107,6 +119,11 @@ export default function Panel(props: Props) {
     if (key === "no2" || key === "ch4") {
       return meta.period_start ? `${meta.period_start} → ${meta.period_end}` : "";
     }
+    if (key === "quakes") {
+      const max = (meta as { max_mag?: number | null }).max_mag;
+      return `${(meta.count ?? 0).toLocaleString()} quakes${max ? `, largest M${max}` : ""}`;
+    }
+    if (key === "disposal") return `${(meta.count ?? 0).toLocaleString()} wells`;
     return "";
   };
 

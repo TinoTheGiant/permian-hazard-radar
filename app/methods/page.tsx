@@ -43,6 +43,24 @@ const INSTRUMENTS = [
     when: "Once a day, but many days are lost to cloud",
     misses: "Which site the methane came from. Retrievals drop out over cloud, water and very bright or dark ground, so some cells average only a few days.",
   },
+  {
+    layer: "Earthquakes",
+    swatch: "swatch-quake",
+    who: "USGS earthquake catalogue (ComCat), which includes TexNet, the Texas seismic network run by UT Austin's Bureau of Economic Geology",
+    sees: "Earthquakes of magnitude 2 and up since 2017, with time, depth and location",
+    res: "Locations good to roughly 1 to 5 km, depending on how many stations heard the quake",
+    when: "Continuous; the map refreshes daily",
+    misses: "Quakes under magnitude 2, and the cause. A quake near a disposal well is context: studies tie many West Texas quakes to deep wastewater disposal, but a map can't pin one quake on one well.",
+  },
+  {
+    layer: "Disposal wells",
+    swatch: "swatch-disposal",
+    who: "Texas Railroad Commission well map",
+    sees: "Every well whose map symbol is an injection or disposal type: wastewater disposal and injection for oil recovery",
+    res: "Well surface locations as mapped by the RRC",
+    when: "Refreshed weekly; the well list changes slowly",
+    misses: "How much each well injects, how deep, and whether it's active this month. New Mexico wells are not included.",
+  },
 ];
 
 const PIPELINE = [
@@ -172,6 +190,10 @@ export default function MethodsPage() {
               <p>TROPOMI measures the whole air column above a point. It shows regional patterns, not the air at a playground at 8 am.</p>
             </div>
             <div>
+              <h3>Quakes near wells</h3>
+              <p>Disposal wells are everywhere in the Permian, so almost any quake there has wells nearby. The map shows the overlap; it can&apos;t say which well, if any, caused a given quake.</p>
+            </div>
+            <div>
               <h3>Clouds and ground</h3>
               <p>Clouds, bright desert soil, water and dark surfaces all reduce what the satellites can retrieve, so some areas and seasons have fewer data.</p>
             </div>
@@ -194,6 +216,7 @@ export default function MethodsPage() {
             <li><a href="https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S5P_OFFL_L3_NO2" target="_blank" rel="noreferrer">Sentinel-5P TROPOMI NO₂</a> and <a href="https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S5P_OFFL_L3_CH4" target="_blank" rel="noreferrer">CH₄</a> on Google Earth Engine</li>
             <li><a href="https://www.rrc.texas.gov/resource-center/research/data-sets-available-for-download/" target="_blank" rel="noreferrer">Texas Railroad Commission</a> well locations and wellbore records</li>
             <li><a href="https://www.emnrd.nm.gov/ocd/" target="_blank" rel="noreferrer">New Mexico Oil Conservation Division</a> well records</li>
+            <li><a href="https://earthquake.usgs.gov/earthquakes/search/" target="_blank" rel="noreferrer">USGS earthquake catalogue</a>, including <a href="https://www.beg.utexas.edu/texnet-cisr/texnet" target="_blank" rel="noreferrer">TexNet</a></li>
             <li>Basemap: OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors. Geocoding by Photon.</li>
           </ul>
           <p className="mp-files">

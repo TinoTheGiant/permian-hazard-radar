@@ -290,3 +290,34 @@ def test_plume_quarters_split_platforms_and_fill_gaps():
     assert q[0] == {"quarter": "2024-Q1", "satellite": 1, "aircraft": 1, "permian": 2, "median_kg_h": 200}
     assert q[1]["satellite"] == 0 and q[1]["median_kg_h"] is None
     assert q[3]["permian"] == 0
+
+
+def test_quakes_parse_keeps_texas_events_and_slims_props():
+    from radar import quakes
+    ms = 1700000000000
+    data = {"features": [
+        {"id": "tx1", "properties": {"mag": 4.24, "time": ms, "place": "20 km W of Pecos, Texas", "net": "tx"},
+         "geometry": {"coordinates": [-103.7, 31.4, 6.2]}},
+        {"id": "tx1", "properties": {"mag": 4.24, "time": ms}, "geometry": {"coordinates": [-103.7, 31.4, 6.2]}},
+        {"id": "ok1", "properties": {"mag": 3.0, "time": ms}, "geometry": {"coordinates": [-97.5, 36.0, 5]}},
+        {"id": "nomag", "properties": {"mag": None, "time": ms}, "geometry": {"coordinates": [-102.0, 31.9, 5]}},
+    ]}
+    fc = quakes.parse(data)
+    assert [f["properties"]["id"] for f in fc["features"]] == ["tx1"]
+    p = fc["features"][0]["properties"]
+    assert p["mag"] == 4.2 and p["depth_km"] == 6.2 and p["date"] == "2023-11-14" and p["net"] == "tx"
+    q = quakes.params(date(2026, 12, 20))
+    assert q["minmagnitude"] == 2.0 and q["endtime"] == "2026-12-20" and q["format"] == "geojson"
+
+
+def test_disposal_points_dedupe_region_and_freshness():
+    from datetime import datetime, timedelta, timezone
+    from radar import disposal
+    feats = [{"geometry": {"x": -103.12345, "y": 31.54321}}, {"geometry": {"x": -103.12346, "y": 31.54322}},
+             {"geometry": {"x": -97.5, "y": 36.0}}, {"geometry": {}}]
+    assert disposal.points(feats) == [[-103.1235, 31.5432]]
+    now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    recent = {"generated": (now - timedelta(days=2)).isoformat(), "points": [[1, 2]]}
+    old = {"generated": (now - timedelta(days=9)).isoformat(), "points": [[1, 2]]}
+    assert disposal.is_fresh(recent, now) and not disposal.is_fresh(old, now)
+    assert not disposal.is_fresh({"generated": now.isoformat(), "points": []}, now)

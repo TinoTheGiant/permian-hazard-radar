@@ -16,6 +16,8 @@
   --plume-deep: #5b21b6;
   --no2: #0e7c7b;
   --ch4: #a21caf;
+  --quake: #0891b2;
+  --disposal: #57534e;
   --accent: #b8390a;
   --radius: 14px;
   --nav-h: 60px;
@@ -129,6 +131,8 @@ section h2, .nearby h2 { margin: 0; font-family: var(--mono); font-size: 11px; f
 .swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; display: inline-block; }
 .swatch-plume { background: var(--plume); box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(124, 58, 237, 0.35); }
 .swatch-flare { background: var(--flare); box-shadow: 0 0 0 2px #fff, 0 0 10px 2px rgba(229, 72, 11, 0.45); }
+.swatch-quake { background: rgba(8, 145, 178, 0.16); border: 2px solid var(--quake); }
+.swatch-disposal { background: var(--disposal); transform: scale(0.55); }
 .swatch-no2 { border-radius: 3px; background: linear-gradient(135deg, #b9dcd9, var(--no2), #064e4d); }
 .swatch-ch4 { border-radius: 3px; background: linear-gradient(135deg, #f1c9ef, var(--ch4), #5b0a63); }
 
@@ -185,6 +189,7 @@ section h2, .nearby h2 { margin: 0; font-family: var(--mono); font-size: 11px; f
 .pop-kicker { font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
 .pop-plume { color: var(--plume); }
 .pop-flare { color: var(--flare); }
+.pop-quake { color: #0e7490; }
 .pop-big { font-size: 28px; font-weight: 600; margin: 4px 0 2px; letter-spacing: -0.03em; }
 .pop-big span { font-size: 13px; font-weight: 400; color: var(--muted); }
 .pop-sub { font-size: 12px; color: var(--muted); }
@@ -376,7 +381,7 @@ section[id], header[id], footer[id] { scroll-margin-top: var(--nav-h); }
 .site-footer a, .site-footer button { color: #f4f2ee; text-decoration: none; font-size: 14px; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .site-footer a:hover, .site-footer button:hover { color: var(--flare-hot); }
 .footer-mono { font-family: var(--mono); font-size: 11px; color: #8a847a !important; }
-.footer-dim { font-size: 14px; color: #6f6a61; }
+.footer-dim { font-size: 14px; color: #a39d92; }
 .footer-base { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 56px; padding-top: 22px; border-top: 1px solid #2a2824; font-family: var(--mono); font-size: 11px; color: #8a847a; }
 
 @media (max-width: 960px) {
@@ -689,3 +694,7 @@ section[id], header[id], footer[id] { scroll-margin-top: var(--nav-h); }
 }
 .ops-table .narrow { display: none; }
 @media (max-width: 760px) { .ops-table .narrow { display: inline; } }
+
+/* ================= earthquakes and disposal wells ================= */
+.dot-quake { background: rgba(8, 145, 178, 0.16); border: 2px solid var(--quake); width: 12px; height: 12px; }
+.dot-disposal { background: var(--disposal); width: 6px; height: 6px; margin: 0 3px; }
