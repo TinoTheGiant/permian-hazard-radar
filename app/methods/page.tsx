@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export const metadata: Metadata = {
   title: "Methods and limits · Texas Hazard Radar",
@@ -90,6 +91,7 @@ export default function MethodsPage() {
           <li><a href="#near">Near ≠ caused by</a></li>
           <li><a href="#limits">Limits</a></li>
         </ul>
+        <ThemeToggle />
         <a className="btn btn-ink btn-sm" href="/#map">
           Back to the map <span aria-hidden="true">→</span>
         </a>

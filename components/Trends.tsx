@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useTheme } from "@/lib/theme";
 
 export interface TrendsData {
   generated: string;
@@ -8,15 +9,29 @@ export interface TrendsData {
   plumes_quarterly: { quarter: string; satellite: number; aircraft: number; permian: number; median_kg_h: number | null }[];
 }
 
-// Colours validated with the dataviz palette checker on the panel surface (#fbfaf7).
-const C = {
+// Colours validated with the dataviz palette checker on each theme's panel surface
+// (light #fbfaf7, dark #1a1917). Dark mode is its own palette, not a flip.
+const C_LIGHT = {
   texas: "#e5480b",
   permian: "#9a3412",
   satellite: "#7c3aed",
   aircraft: "#a78bfa", // below 3:1 on the surface: always shown with a legend and a table view
   grid: "#e2ddd4",
   axis: "#5e5a53",
+  surface: "#fbfaf7",
+  hover: "rgba(17,17,17,0.05)",
 };
+const C_DARK: typeof C_LIGHT = {
+  texas: "#f2622a",
+  permian: "#3b9be8",
+  satellite: "#9b7ff2",
+  aircraft: "#5e48bd", // below 3:1 on the surface: always shown with a legend and a table view
+  grid: "#2e2b27",
+  axis: "#a8a297",
+  surface: "#1a1917",
+  hover: "rgba(255,255,255,0.06)",
+};
+const usePalette = () => (useTheme() === "dark" ? C_DARK : C_LIGHT);
 
 const W = 640;
 const H = 260;
@@ -31,6 +46,7 @@ function niceMax(v: number): number {
 const fmtDay = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 function FlareChart({ rows }: { rows: TrendsData["flares_nightly"] }) {
+  const C = usePalette();
   const [hover, setHover] = useState<number | null>(null);
   const n = rows.length;
   const max = niceMax(Math.max(...rows.map((r) => r.texas), 1));
@@ -70,8 +86,8 @@ function FlareChart({ rows }: { rows: TrendsData["flares_nightly"] }) {
         <path d={line("permian")} fill="none" stroke={C.permian} strokeWidth={2} strokeLinejoin="round" />
         {n < 20 && rows.map((r, i) => (
           <g key={r.date}>
-            <circle cx={x(i)} cy={y(r.texas)} r={4} fill={C.texas} stroke="#fbfaf7" strokeWidth={2} />
-            <circle cx={x(i)} cy={y(r.permian)} r={4} fill={C.permian} stroke="#fbfaf7" strokeWidth={2} />
+            <circle cx={x(i)} cy={y(r.texas)} r={4} fill={C.texas} stroke={C.surface} strokeWidth={2} />
+            <circle cx={x(i)} cy={y(r.permian)} r={4} fill={C.permian} stroke={C.surface} strokeWidth={2} />
           </g>
         ))}
         <text x={x(n - 1) + 8} y={ly1} dy="0.32em" className="chart-label">Texas {last.texas}</text>
@@ -79,8 +95,8 @@ function FlareChart({ rows }: { rows: TrendsData["flares_nightly"] }) {
         {h && hover !== null && (
           <g pointerEvents="none">
             <line x1={x(hover)} x2={x(hover)} y1={M.top} y2={M.top + ih} stroke={C.axis} strokeWidth={1} strokeDasharray="3 3" />
-            <circle cx={x(hover)} cy={y(h.texas)} r={5} fill={C.texas} stroke="#fbfaf7" strokeWidth={2} />
-            <circle cx={x(hover)} cy={y(h.permian)} r={5} fill={C.permian} stroke="#fbfaf7" strokeWidth={2} />
+            <circle cx={x(hover)} cy={y(h.texas)} r={5} fill={C.texas} stroke={C.surface} strokeWidth={2} />
+            <circle cx={x(hover)} cy={y(h.permian)} r={5} fill={C.permian} stroke={C.surface} strokeWidth={2} />
           </g>
         )}
       </svg>
@@ -96,6 +112,7 @@ function FlareChart({ rows }: { rows: TrendsData["flares_nightly"] }) {
 }
 
 function PlumeChart({ rows }: { rows: TrendsData["plumes_quarterly"] }) {
+  const C = usePalette();
   const [hover, setHover] = useState<number | null>(null);
   const n = rows.length;
   const max = niceMax(Math.max(...rows.map((r) => r.satellite + r.aircraft), 1));
@@ -134,7 +151,7 @@ function PlumeChart({ rows }: { rows: TrendsData["plumes_quarterly"] }) {
             </g>
           );
         })}
-        {h && hover !== null && <rect x={M.left + hover * band} y={M.top} width={band} height={ih} fill="rgba(17,17,17,0.05)" pointerEvents="none" />}
+        {h && hover !== null && <rect x={M.left + hover * band} y={M.top} width={band} height={ih} fill={C.hover} pointerEvents="none" />}
       </svg>
       {h && hover !== null && (
         <div className="chart-tip" style={{ left: `${Math.min(80, Math.max(20, ((x(hover) + bw / 2) / W) * 100))}%` }} role="status">
@@ -149,6 +166,7 @@ function PlumeChart({ rows }: { rows: TrendsData["plumes_quarterly"] }) {
 }
 
 export default function Trends({ data }: { data: TrendsData | null }) {
+  const C = usePalette();
   const nights = data?.flares_nightly ?? [];
   const quarters = data?.plumes_quarterly ?? [];
   const recent = useMemo(() => {
