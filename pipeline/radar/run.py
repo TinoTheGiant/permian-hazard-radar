@@ -44,6 +44,17 @@ SOURCES = {
 }
 
 
+SECRET_MARKERS = ("PRIVATE KEY", "private_key", "client_email", "service_account", "MAP_KEY=")
+
+
+def safe_error(exc: Exception) -> str:
+    """Error text for manifest.json, which is public: drop anything that could echo a credential."""
+    msg = f"{type(exc).__name__}: {exc}"
+    if any(m in msg for m in SECRET_MARKERS):
+        return f"{type(exc).__name__}: details withheld (may contain credentials)"
+    return msg[:300]
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
@@ -59,7 +70,7 @@ def refresh_layer(key: str, fetch: Callable[[], tuple[dict[str, Any], dict[str, 
     except Exception as exc:  # keep going; report in the manifest
         traceback.print_exc()
         had_data = previous.get("status") in ("ok", "stale")
-        entry.update(status="stale" if had_data else "pending", error=f"{type(exc).__name__}: {exc}"[:300])
+        entry.update(status="stale" if had_data else "pending", error=safe_error(exc))
         print(f"[{key}] failed: {exc}", file=sys.stderr)
     return entry
 

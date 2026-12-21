@@ -125,3 +125,25 @@ def test_percentiles():
     feats = [{"properties": {"v": float(v)}} for v in range(101)]
     assert tropomi.percentiles(feats) == {"p5": 5.0, "p50": 50.0, "p95": 95.0}
     assert tropomi.percentiles([]) == {}
+
+
+def test_decode_key_accepts_base64_and_rejects_masked():
+    import base64, json as _json
+    import pytest
+    from radar.tropomi import decode_key
+
+    good = _json.dumps({"client_email": "a@b.iam.gserviceaccount.com", "private_key": "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n"})
+    assert decode_key(good) == good
+    assert _json.loads(decode_key(base64.b64encode(good.encode()).decode()))["client_email"].startswith("a@")
+    masked = good.replace("MIIE", "\u2022\u2022\u2022\u2022")
+    with pytest.raises(RuntimeError) as err:
+        decode_key(masked)
+    assert "MIIE" not in str(err.value) and "BEGIN" in str(err.value) or "masked" in str(err.value)
+
+
+def test_safe_error_hides_credentials():
+    from radar.run import safe_error
+
+    leak = ValueError("{'type': 'service_account', 'private_key': '-----BEGIN PRIVATE KEY-----abc'}")
+    assert "abc" not in safe_error(leak)
+    assert safe_error(RuntimeError("FIRMS_MAP_KEY is not set")).startswith("RuntimeError: FIRMS")
