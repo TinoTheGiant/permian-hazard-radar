@@ -168,6 +168,10 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
   const onViewRef = useRef(onView);
   onViewRef.current = onView;
   const [copied, setCopied] = useState<"" | "copied" | "failed">("");
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const windowRef = useRef(window);
   windowRef.current = window;
 
@@ -233,6 +237,17 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
     };
   }, []);
 
+  // Air grids: painted once into images (a few hundred KB of data instead of 100k polygons).
+  const ensureGrid = (map: maplibregl.Map, key: "no2" | "ch4", before?: string) => {
+    if (map.getLayer(key) || !dataRef.current) return;
+    const [lo, hi] = rangeFor(key, dataRef.current);
+    const img = paint(dataRef.current[key], lo, hi, STOPS[key]);
+    if (!img) return;
+    map.addSource(key, { type: "image", url: img.url, coordinates: img.coordinates });
+    const opacity: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 7, 0.95, 10, 0.6, 13, 0.32];
+    map.addLayer({ id: key, type: "raster", source: key, paint: { "raster-opacity": opacity, "raster-resampling": "nearest", "raster-fade-duration": 0 } }, before && map.getLayer(before) ? before : undefined);
+  };
+
   // Add sources and layers once both the map and the data are ready.
   useEffect(() => {
     const map = mapRef.current;
@@ -242,12 +257,6 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
       if (map.getSource("plumes")) return;
       const firstLabel = map.getStyle().layers?.find((l: { type: string; id: string }) => l.type === "symbol")?.id;
 
-      // Air grids: painted once into images (a few hundred KB of data instead of 100k polygons).
-      for (const key of ["no2", "ch4"] as const) {
-        const [lo, hi] = rangeFor(key, data);
-        const img = paint(data[key], lo, hi, STOPS[key]);
-        if (img) map.addSource(key, { type: "image", url: img.url, coordinates: img.coordinates });
-      }
       map.addSource("hotspots", { type: "geojson", data: data.hotspots });
       map.addSource("flares", { type: "geojson", data: data.flares });
       map.addSource("plumes", { type: "geojson", data: data.plumes });
@@ -284,10 +293,8 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
       tag.textContent = "Permian Basin";
       new maplibregl.Marker({ element: tag, anchor: "bottom-left" }).setLngLat([w, n]).addTo(map);
 
-      const gridOpacity: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 7, 0.95, 10, 0.6, 13, 0.32];
-      for (const key of ["no2", "ch4"] as const) {
-        if (map.getSource(key)) map.addLayer({ id: key, type: "raster", source: key, paint: { "raster-opacity": gridOpacity, "raster-resampling": "nearest", "raster-fade-duration": 0 } }, firstLabel);
-      }
+      // Air grids are painted only when first switched on (regional methane starts off).
+      for (const key of ["no2", "ch4"] as const) if (visibleRef.current[key]) ensureGrid(map, key, firstLabel);
 
       // Hotspots: where detections are densest. Soft fill, dashed edge, a label you can tap.
       map.addLayer({ id: "hotspots-fill", type: "fill", source: "hotspots", paint: { "fill-color": "#e5480b", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0.1, 9, 0.05, 12, 0.0], "fill-antialias": false } }, firstLabel);
@@ -299,8 +306,7 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
         const el = document.createElement("button");
         el.className = "hotspot-tag";
         el.type = "button";
-        el.innerHTML = `<span class="hs-rank">${p.rank}</span><span class="hs-name">${esc(p.name)}</span>`;
-        el.setAttribute("aria-label", `Zoom to hotspot ${p.rank}: ${p.name}`);
+        el.innerHTML = `<span class="hs-rank">${p.rank}</span><span class="hs-name">${esc(p.name)}</span><span class="sr-only">, zoom to this hotspot</span>`;
         el.addEventListener("click", (ev) => {
           ev.stopPropagation();
           userMoveRef.current = true;
@@ -433,7 +439,8 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
   useEffect(() => {
     const map = mapRef.current;
     if (!installed || !map || !map.getLayer("plumes")) return;
-    const show = (id: string, on: boolean) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    const show = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    for (const key of ["no2", "ch4"] as const) if (visible[key]) ensureGrid(map, key, "hotspots-fill");
     show("no2", visible.no2);
     show("ch4", visible.ch4);
     show("flares", visible.flares);
@@ -528,11 +535,11 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
           <span>Permian</span>
         </button>
-        <button className="reset-view" onClick={texasView} aria-label="Zoom out to all of Texas">
+        <button className="reset-view" onClick={texasView} title="Zoom out to all of Texas">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4M17 12h4M12 3v4M12 17v4" /><circle cx="12" cy="12" r="5" /></svg>
           <span>All Texas</span>
         </button>
-        <button className="reset-view" onClick={share} aria-label="Copy a link to this exact map view">
+        <button className="reset-view" onClick={share} title="Copy a link to this exact map view">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
           <span>{copied === "copied" ? "Link copied" : copied === "failed" ? "Copy failed" : "Share view"}</span>
         </button>
