@@ -197,6 +197,47 @@ def test_operator_matching_counts_live_wells_by_operator():
     assert top[1][0] == "APACHE CORPORATION"
 
 
+def test_load_tiles_keeps_cached_wells_when_a_few_tiles_fail(tmp_path, monkeypatch):
+    from radar import operators as ops
+    tiles = [(i, 0) for i in range(8)]
+    cache = tmp_path / "tiles.json.gz"
+    old = {ops.tile_key(t): {"t": 0, "w": [["tx", f"old{i}", 0, 0]]} for i, t in enumerate(tiles)}
+    ops._write_gz(cache, {"tiles": old})
+    bad = {ops.tile_key(tiles[0])}
+
+    def fake_tx(s, t):
+        if ops.tile_key(t) in bad:
+            raise ConnectionError("refused")
+        return [["tx", "new", 0, 0]]
+
+    monkeypatch.setattr(ops, "fetch_tx_tile", fake_tx)
+    monkeypatch.setattr(ops, "fetch_nm_tile", lambda s, t: [])
+    got = ops.load_tiles(set(tiles), now=10**10, cache_path=cache)
+    assert got[ops.tile_key(tiles[0])] == [["tx", "old0", 0, 0]]  # stale but kept
+    assert got[ops.tile_key(tiles[1])] == [["tx", "new", 0, 0]]
+
+
+def test_load_tiles_gives_up_when_the_server_is_down(tmp_path, monkeypatch):
+    from radar import operators as ops
+
+    def down(s, t):
+        raise ConnectionError("refused")
+
+    monkeypatch.setattr(ops, "fetch_tx_tile", down)
+    monkeypatch.setattr(ops, "fetch_nm_tile", lambda s, t: [])
+    with pytest.raises(RuntimeError):
+        ops.load_tiles({(i, 0) for i in range(8)}, now=10**10, cache_path=tmp_path / "t.json.gz")
+
+
+def test_load_tiles_offline_makes_no_requests(tmp_path, monkeypatch):
+    from radar import operators as ops
+    cache = tmp_path / "tiles.json.gz"
+    ops._write_gz(cache, {"tiles": {ops.tile_key((1, 1)): {"t": 0, "w": [["nm", "X", 0, 0]]}}})
+    monkeypatch.setattr(ops, "fetch_tx_tile", lambda s, t: pytest.fail("network call in offline mode"))
+    got = ops.load_tiles({(1, 1), (2, 2)}, now=10**10, cache_path=cache, offline=True)
+    assert got == {ops.tile_key((1, 1)): [["nm", "X", 0, 0]]}
+
+
 def test_wellbore_rows_and_latest_file():
     from radar import operators as ops
     rows = ['"06","001","00100043","ANDERSON","G","WILLIAMS  A. C.","16481426","CAYUGA","015896"," 1 ","","84 ENERGY  LLC","856467","Land Well","","7506","202601","","PRODUCING","202601"',

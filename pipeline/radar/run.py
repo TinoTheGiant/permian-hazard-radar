@@ -124,6 +124,19 @@ def refresh_operators(previous: dict[str, Any]) -> dict[str, Any]:
         traceback.print_exc()
         entry.update(status="stale" if previous.get("status") in ("ok", "stale") else "pending", error=safe_error(exc))
         print(f"[operators] failed: {exc}", file=sys.stderr)
+        # The plume and flare steps rewrite their files without operator context, so a
+        # failed run would otherwise leave the map and leaderboard empty. Match against
+        # the wells already cached instead, with no network calls.
+        try:
+            pl = geojson.read(PUBLIC_DATA / "plumes.geojson") or {"type": "FeatureCollection", "features": []}
+            fl = geojson.read(PUBLIC_DATA / "flares.geojson") or {"type": "FeatureCollection", "features": []}
+            meta = operators.run(pl, fl, offline=True)
+            geojson.write(PUBLIC_DATA / "plumes.geojson", pl)
+            geojson.write(PUBLIC_DATA / "flares.geojson", fl)
+            entry.update(plumes_matched=meta["plumes_matched"], flares_matched=meta["flares_matched"])
+            print(f"[operators] used cached wells: {meta['plumes_matched']} plumes, {meta['flares_matched']} flares matched")
+        except Exception:
+            traceback.print_exc()
     return entry
 
 

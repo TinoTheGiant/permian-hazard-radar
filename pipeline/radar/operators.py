@@ -23,6 +23,7 @@ import gzip
 import json
 import math
 import re
+import sys
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -161,24 +162,40 @@ def fetch_nm_tile(s: requests.Session, t: tuple[int, int]) -> list[list[Any]]:
     return wells
 
 
-def load_tiles(needed: set[tuple[int, int]], now: float, cache_path: Path = TILE_CACHE) -> dict[str, list[list[Any]]]:
+def load_tiles(needed: set[tuple[int, int]], now: float, cache_path: Path = TILE_CACHE, offline: bool = False) -> dict[str, list[list[Any]]]:
     cache: dict[str, Any] = _read_gz(cache_path) or {}
     tiles: dict[str, Any] = cache.get("tiles", {})
     max_age = TILE_MAX_AGE_DAYS * 86400
-    todo = [t for t in needed if tile_key(t) not in tiles or now - tiles[tile_key(t)]["t"] > max_age]
+    todo = [] if offline else [t for t in needed if tile_key(t) not in tiles or now - tiles[tile_key(t)]["t"] > max_age]
     if todo:
         s = _session()
 
-        def fetch(t: tuple[int, int]) -> tuple[str, list[list[Any]]]:
-            return tile_key(t), fetch_tx_tile(s, t) + fetch_nm_tile(s, t)
+        def fetch(t: tuple[int, int]) -> tuple[str, list[list[Any]] | None]:
+            # One slow or refused tile must not sink the whole run: keep its old
+            # cached wells (if any) and try it again next time.
+            try:
+                return tile_key(t), fetch_tx_tile(s, t) + fetch_nm_tile(s, t)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[operators] tile {tile_key(t)} failed: {type(exc).__name__}", file=sys.stderr)
+                return tile_key(t), None
 
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        failed = 0
+        with ThreadPoolExecutor(max_workers=4) as pool:
             for key, wells in pool.map(fetch, todo):
+                if wells is None:
+                    failed += 1
+                    continue
                 tiles[key] = {"t": int(now), "w": wells}
+        # Give up only if the well server is clearly down, not for a few bad tiles.
+        if todo and failed > max(3, len(todo) // 4):
+            raise RuntimeError(f"{failed} of {len(todo)} well tiles failed to load")
+        if failed:
+            print(f"[operators] {failed} of {len(todo)} tiles failed; using cached wells where available", file=sys.stderr)
     # Keep only tiles still near a detection so the cache doesn't grow forever.
     keep = {tile_key(t) for t in needed}
     tiles = {k: v for k, v in tiles.items() if k in keep}
-    _write_gz(cache_path, {"tiles": tiles})
+    if not offline:
+        _write_gz(cache_path, {"tiles": tiles})
     print(f"[operators] {len(needed)} tiles, {len(todo)} fetched")
     return {k: v["w"] for k, v in tiles.items()}
 
@@ -293,14 +310,25 @@ def annotate(collection: dict[str, Any], radius_m: float, wells_by_tile: dict[st
     return matched
 
 
-def run(plumes: dict[str, Any], flares: dict[str, Any], now: float | None = None) -> dict[str, Any]:
+def run(plumes: dict[str, Any], flares: dict[str, Any], now: float | None = None, offline: bool = False) -> dict[str, Any]:
+    """offline=True matches against cached wells and operators only (no network)."""
     now = now or time.time()
     p_pts = [tuple(f["geometry"]["coordinates"][:2]) for f in plumes.get("features", [])]
     f_pts = [tuple(f["geometry"]["coordinates"][:2]) for f in flares.get("features", [])]
     needed = tiles_around(p_pts, PLUME_RADIUS_M) | tiles_around(f_pts, FLARE_RADIUS_M)
-    wells_by_tile = load_tiles(needed, now)
+    wells_by_tile = load_tiles(needed, now, offline=offline)
     wanted = {w[1] for ws in wells_by_tile.values() for w in ws if w[0] == "tx"}
-    tx_ops, source = load_tx_operators(wanted)
+    cached = _read_gz(TX_OPS_CACHE) or {}
+    if offline:
+        tx_ops, source = cached.get("ops", {}), cached.get("source", "")
+    else:
+        try:
+            tx_ops, source = load_tx_operators(wanted)
+        except Exception as exc:  # noqa: BLE001
+            if not cached.get("ops"):
+                raise
+            print(f"[operators] operator list refresh failed ({type(exc).__name__}); using cached list", file=sys.stderr)
+            tx_ops, source = cached["ops"], cached.get("source", "")
     mp = annotate(plumes, PLUME_RADIUS_M, wells_by_tile, tx_ops)
     mf = annotate(flares, FLARE_RADIUS_M, wells_by_tile, tx_ops)
     return {
