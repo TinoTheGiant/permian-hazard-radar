@@ -4,7 +4,7 @@ Each layer is fetched on its own. If one source fails or has no credentials,
 its previous file is kept and the manifest says so, so one outage never
 blanks the whole map.
 
-Usage:  python -m radar.run [--only plumes,flares,operators,hotspots,no2,ch4]
+Usage:  python -m radar.run [--only plumes,flares,operators,hotspots,trends,no2,ch4]
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import traceback
 from datetime import date, datetime, timezone
 from typing import Any, Callable
 
-from . import flares, geojson, hotspots, operators, plumes, tropomi
+from . import flares, geojson, hotspots, operators, plumes, trends, tropomi
 from .config import BBOX, PUBLIC_DATA, WINDOWS
 
 MANIFEST = PUBLIC_DATA / "manifest.json"
@@ -46,6 +46,11 @@ SOURCES = {
         "url": "https://github.com/TinoTheGiant",
         "credit": "Derived from Carbon Mapper and NASA FIRMS detections",
     },
+    "trends": {
+        "name": "Trends: flare sites burning each night, plume detections per quarter",
+        "url": "https://github.com/TinoTheGiant",
+        "credit": "Derived from NASA FIRMS and Carbon Mapper detections",
+    },
     "ch4": {
         "name": "Sentinel-5P TROPOMI column methane",
         "url": "https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S5P_OFFL_L3_CH4",
@@ -75,6 +80,9 @@ def refresh_layer(key: str, fetch: Callable[[], tuple[dict[str, Any], dict[str, 
         collection, meta = fetch()
         if meta.get("format") == "grid":
             geojson.write(PUBLIC_DATA / f"{key}.grid.json", collection)
+            count = meta.get("count", 0)
+        elif meta.get("format") == "json":
+            geojson.write(PUBLIC_DATA / f"{key}.json", collection)
             count = meta.get("count", 0)
         else:
             geojson.write(PUBLIC_DATA / f"{key}.geojson", collection)
@@ -111,7 +119,7 @@ def refresh_operators(previous: dict[str, Any]) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--only", default="plumes,flares,operators,hotspots,no2,ch4")
+    parser.add_argument("--only", default="plumes,flares,operators,hotspots,trends,no2,ch4")
     args = parser.parse_args(argv)
     wanted = [k.strip() for k in args.only.split(",") if k.strip()]
 
@@ -130,6 +138,12 @@ def main(argv: list[str] | None = None) -> int:
         "flares": lambda: (flares.run(today), {"history_days": max(WINDOWS)}),
         "no2": lambda: tropomi.run("no2", today, ee()),
         "ch4": lambda: tropomi.run("ch4", today, ee()),
+        "trends": lambda: (lambda d, m: (d, {**m, "format": "json"}))(*trends.run(
+            geojson.read(PUBLIC_DATA / "plumes.geojson") or {"features": []},
+            geojson.read(PUBLIC_DATA / "trends.json"),
+            today,
+            max(WINDOWS),
+        )),
         "hotspots": lambda: hotspots.run(
             geojson.read(PUBLIC_DATA / "plumes.geojson") or {"features": []},
             geojson.read(PUBLIC_DATA / "flares.geojson") or {"features": []},

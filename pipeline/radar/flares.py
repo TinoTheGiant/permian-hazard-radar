@@ -27,6 +27,11 @@ from .region import in_region
 from .config import TEXAS_BBOX, CACHE_DIR, FLARE_HISTORY_DAYS, USER_AGENT, WINDOWS
 
 FIRMS_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv/{key}/{source}/{bbox}/{days}"
+# With a start date the API returns [date, date + days - 1]; days may be 1..10.
+FIRMS_DATED_URL = FIRMS_URL + "/{start}"
+BACKFILL_CHUNK_DAYS = 10
+# Older nights may have moved from the near-real-time feed to standard processing.
+SP_FALLBACK = {"VIIRS_SNPP_NRT": "VIIRS_SNPP_SP", "VIIRS_NOAA20_NRT": "VIIRS_NOAA20_SP", "VIIRS_NOAA21_NRT": "VIIRS_NOAA21_SP"}
 SOURCES = ("VIIRS_SNPP_NRT", "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT")
 CACHE_FILE = CACHE_DIR / "firms_night_detections.csv"
 CACHE_FIELDS = ("lat", "lon", "date", "time", "satellite", "frp")
@@ -85,6 +90,47 @@ def fetch_recent(map_key: str, days: int = 5, session: requests.Session | None =
         resp.raise_for_status()
         detections.extend(d for d in parse_firms_csv(resp.text) if in_region(d.lon, d.lat))
     return detections
+
+
+def missing_span(detections: list[Detection], today: date, keep_days: int, fresh_days: int) -> tuple[date, date] | None:
+    """The stretch of history the cache lacks: from the start of the window to its
+    earliest cached night (or to where the routine fetch begins if it's empty)."""
+    start = today - timedelta(days=keep_days - 1)
+    routine = today - timedelta(days=fresh_days - 1)
+    earliest = min((date.fromisoformat(d.date) for d in detections), default=routine)
+    end = min(earliest, routine) - timedelta(days=1)
+    return (start, end) if end >= start else None
+
+
+def backfill(map_key: str, start: date, end: date, session: requests.Session | None = None) -> tuple[list[Detection], list[str]]:
+    """Fetch nights from start to end inclusive in 10-day chunks. A failed chunk
+    falls back to the standard-processing feed and is otherwise skipped, so one bad
+    request never stops the daily refresh."""
+    session = session or requests.Session()
+    session.headers.setdefault("User-Agent", USER_AGENT)
+    bbox = ",".join(str(v) for v in TEXAS_BBOX)
+    out: list[Detection] = []
+    problems: list[str] = []
+    day = start
+    while day <= end:
+        days = min(BACKFILL_CHUNK_DAYS, (end - day).days + 1)
+        for source in SOURCES:
+            got = None
+            for src in (source, SP_FALLBACK.get(source)):
+                if not src:
+                    continue
+                try:
+                    resp = session.get(FIRMS_DATED_URL.format(key=map_key, source=src, bbox=bbox, days=days, start=day.isoformat()), timeout=120)
+                    resp.raise_for_status()
+                    got = [d for d in parse_firms_csv(resp.text) if in_region(d.lon, d.lat)]
+                except (requests.RequestException, RuntimeError) as exc:
+                    problems.append(f"{src} {day}: {type(exc).__name__}")
+                    continue
+                if got:
+                    break
+            out.extend(got or [])
+        day += timedelta(days=days)
+    return out, problems
 
 
 def load_cache(path: Path = CACHE_FILE) -> list[Detection]:
@@ -200,6 +246,12 @@ def run(today: date | None = None) -> dict[str, Any]:
         raise RuntimeError("FIRMS_MAP_KEY is not set")
     today = today or date.today()
     days = int(os.environ.get("FIRMS_DAY_RANGE", "5"))
-    detections = merge(load_cache(), fetch_recent(map_key, days=days), today, FLARE_HISTORY_DAYS)
+    cached = load_cache()
+    span = missing_span(cached, today, FLARE_HISTORY_DAYS, days)
+    if span:
+        older, problems = backfill(map_key, *span)
+        print(f"[flares] backfilled {span[0]}..{span[1]}: {len(older)} detections" + (f", {len(problems)} chunk(s) failed" if problems else ""))
+        cached += older
+    detections = merge(cached, fetch_recent(map_key, days=days), today, FLARE_HISTORY_DAYS)
     save_cache(detections)
     return geojson.feature_collection(sites_to_features(cluster(detections), today))

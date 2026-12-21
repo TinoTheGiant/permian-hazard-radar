@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from radar import flares, geojson, plumes, tropomi
+from radar import flares, geojson, plumes, trends, tropomi
 
 
 # ---------- geojson ----------
@@ -206,3 +206,87 @@ def test_wellbore_rows_and_latest_file():
     assert ops.latest_wellbore_file(files) == ("c", "OG_WELLBORE_EWA_Report_2026-12-02.csv")
     assert ops.tx_symbol_is_live("Oil Well") and ops.tx_symbol_is_live("Shut-In Gas")
     assert not ops.tx_symbol_is_live("Plugged Oil Well") and not ops.tx_symbol_is_live("Permitted Location")
+
+
+# ---------- flare backfill ----------
+class _Resp:
+    def __init__(self, text, status=200):
+        self.text, self.status_code = text, status
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            import requests
+
+            raise requests.HTTPError(str(self.status_code))
+
+
+class _Session:
+    """Answers FIRMS dated queries: NRT feeds only know nights from Dec 1, SP knows everything."""
+
+    def __init__(self):
+        self.headers, self.urls = {}, []
+
+    def get(self, url, timeout=None):
+        self.urls.append(url)
+        parts = url.split("/")
+        source, start = parts[-4], parts[-1]
+        if source.endswith("_NRT") and start < "2026-12-01":
+            return _Resp("latitude,longitude,acq_date,acq_time,satellite,frp,daynight\n")
+        if source == "VIIRS_NOAA21_SP":
+            return _Resp("Invalid source", 400)
+        return _Resp(f"latitude,longitude,acq_date,acq_time,satellite,frp,daynight\n31.9,-102.2,{start},0800,N,3.0,N\n31.9,-102.2,{start},1900,N,3.0,D\n")
+
+
+def test_missing_span_covers_gap_before_earliest_night():
+    today = date(2026, 12, 21)
+    cached = [flares.Detection(31.9, -102.2, "2026-12-17", "0800", "N", 1.0)]
+    assert flares.missing_span(cached, today, 90, 5) == (date(2026, 9, 23), date(2026, 12, 16))
+    assert flares.missing_span([], today, 90, 5) == (date(2026, 9, 23), date(2026, 12, 16))
+    full = [flares.Detection(31.9, -102.2, "2026-09-23", "0800", "N", 1.0)]
+    assert flares.missing_span(full, today, 90, 5) is None
+
+
+def test_backfill_chunks_falls_back_to_sp_and_skips_failures():
+    s = _Session()
+    dets, problems = flares.backfill("KEY", date(2026, 11, 21), date(2026, 12, 10), session=s)
+    # 2 chunks (10 + 10 days) x 3 satellites, plus SP retries for the empty November NRT answers.
+    starts = sorted({u.split("/")[-1] for u in s.urls})
+    assert starts == ["2026-11-21", "2026-12-01"]
+    assert any("VIIRS_SNPP_SP" in u for u in s.urls)
+    assert all("/10/" in u for u in s.urls)
+    # Night rows only; NOAA-21 SP failing is reported, not raised.
+    assert all(d.date in ("2026-11-21", "2026-12-01") for d in dets)
+    assert len(dets) == 2 * 2 + 1  # Nov: SNPP+NOAA20 via SP (NOAA21 SP fails); Dec: all three NRT -> 2 + 3
+    assert any("VIIRS_NOAA21_SP" in p for p in problems)
+
+
+# ---------- trends ----------
+def test_nightly_flares_count_sites_per_night_by_region():
+    dets = [
+        flares.Detection(31.9, -102.2, "2026-12-10", "0800", "N", 1.0),  # Permian site
+        flares.Detection(31.9, -102.2, "2026-12-10", "0900", "N20", 1.0),  # same site, same night
+        flares.Detection(31.9, -102.2, "2026-12-11", "0800", "N", 1.0),
+        flares.Detection(29.7, -95.1, "2026-12-10", "0800", "N", 1.0),  # Houston, outside the basin
+    ]
+    n = trends.nightly_flares(dets, date(2026, 12, 21))
+    assert n["2026-12-10"] == {"texas": 2, "permian": 1}
+    assert n["2026-12-11"] == {"texas": 1, "permian": 1}
+
+
+def test_merge_nights_keeps_history_and_prefers_fresh():
+    today = date(2026, 12, 21)
+    prev = [{"date": "2026-08-01", "texas": 5, "permian": 2}, {"date": "2026-12-10", "texas": 1, "permian": 0}]
+    fresh = {"2026-12-10": {"texas": 9, "permian": 4}, "2026-12-20": {"texas": 3, "permian": 1}}
+    rows = trends.merge_nights(prev, fresh, today, 90)
+    assert [r["date"] for r in rows] == ["2026-08-01", "2026-12-10"]  # 12-20 is too recent
+    assert rows[1]["texas"] == 9
+
+
+def test_plume_quarters_split_platforms_and_fill_gaps():
+    def f(d, inst, lon=-102.2, lat=31.9, e=100):
+        return {"geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": {"date": d, "instrument": inst, "emission": e}}
+    q = trends.plume_quarters([f("2024-01-05", "Tanager-1 (satellite)"), f("2024-02-01", "GAO (aircraft)", e=300), f("2024-10-01", "EMIT (ISS)", lon=-95.1, lat=29.7)])
+    assert [r["quarter"] for r in q] == ["2024-Q1", "2024-Q2", "2024-Q3", "2024-Q4"]
+    assert q[0] == {"quarter": "2024-Q1", "satellite": 1, "aircraft": 1, "permian": 2, "median_kg_h": 200}
+    assert q[1]["satellite"] == 0 and q[1]["median_kg_h"] is None
+    assert q[3]["permian"] == 0
