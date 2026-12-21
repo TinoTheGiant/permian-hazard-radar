@@ -9,7 +9,7 @@ const FILES: { key: LayerKey | "hotspots"; label: string; file: string; fmt: str
   { key: "ch4", label: "Methane grid", file: "ch4.grid.json", fmt: "Grid JSON" },
 ];
 
-export default function SiteFooter({ manifest, onMethods }: { manifest: Manifest | null; onMethods: () => void }) {
+export default function SiteFooter({ manifest }: { manifest: Manifest | null; onMethods?: () => void }) {
   return (
     <footer className="site-footer" id="data">
       <div className="section-inner footer-grid">
@@ -82,7 +82,7 @@ export default function SiteFooter({ manifest, onMethods }: { manifest: Manifest
               <a href="#about">About</a>
             </li>
             <li>
-              <button onClick={onMethods}>Methods &amp; limits</button>
+              <a href="/methods">Methods &amp; limits</a>
             </li>
           </ul>
         </div>
