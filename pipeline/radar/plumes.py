@@ -16,11 +16,12 @@ from typing import Any, Iterable
 import requests
 
 from . import geojson
-from .config import BBOX, USER_AGENT
+from .config import TEXAS_BBOX, USER_AGENT
+from .region import in_region
 
 CATALOG_URL = "https://api.carbonmapper.org/api/v1/catalog/plumes/annotated"
 PAGE_SIZE = 1000  # the server's maximum
-MAX_PLUMES = 20000  # safety stop
+MAX_PLUMES = 60000  # safety stop
 
 INSTRUMENT_NAMES = {
     "tan": "Tanager-1 (satellite)",
@@ -65,7 +66,7 @@ def fetch_raw(session: requests.Session | None = None) -> list[dict[str, Any]]:
             "offset": offset,
             "sort": "desc",
             # The catalog wants the bbox as four repeated keys.
-            "bbox": [str(v) for v in BBOX],
+            "bbox": [str(v) for v in TEXAS_BBOX],
         }
         page = _get(session, params)
         batch = page.get("items") or []
@@ -100,7 +101,6 @@ def to_features(items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     seen: set[str] = set()
     features: list[dict[str, Any]] = []
-    west, south, east, north = BBOX
     for item in items:
         pid = item.get("plume_id") or item.get("id")
         if not pid or pid in seen:
@@ -112,7 +112,7 @@ def to_features(items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         if center is None:
             continue
         lon, lat = center
-        if not (west <= lon <= east and south <= lat <= north):
+        if not in_region(lon, lat):
             continue
         when = _parse_time(item.get("scene_timestamp"))
         if when is None:

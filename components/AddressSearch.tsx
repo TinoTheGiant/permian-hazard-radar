@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Place } from "@/lib/types";
 
-// Photon is a free OpenStreetMap geocoder. We bias results to the basin.
+// Photon is a free OpenStreetMap geocoder. We bias results to the basin but search all of Texas.
 const PHOTON = "https://photon.komoot.io/api/";
 const BIAS = { lon: -102.2, lat: 31.9 };
-const BBOX = "-104.2,30.8,-100.8,33.4";
+const BBOX = "-106.7,25.8,-93.5,36.6";
 
 interface PhotonFeature {
   geometry: { coordinates: [number, number] };

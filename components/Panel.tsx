@@ -20,11 +20,11 @@ const INFO: Record<LayerKey, LayerInfo> = {
   },
   no2: {
     what: "Nitrogen dioxide, a lung irritant from engines, compressors and flares that also helps form ozone smog.",
-    read: "Darker teal squares mean more NO₂ in the air column above that spot, averaged over the last 30 days. Compare an area with the basin median in the legend.",
+    read: "Darker teal squares mean more NO₂ in the air column above that spot, averaged over the last 30 days. Compare an area with the median in the legend. Inside the Permian box the grid is about 2.5 km; across the rest of Texas it is about 10 km.",
     how: "Measured daily by TROPOMI on Copernicus Sentinel-5P, gridded at about 2.5 km. It describes the whole air column, not street-level air.",
   },
   ch4: {
-    what: "Background methane building up over the basin as a whole, from many sources at once.",
+    what: "Background methane building up over whole regions, from many sources at once: oil fields, landfills, cattle and wetlands.",
     read: "Darker magenta squares mean more methane, averaged over 60 days. It shows where gas collects, not which site released it. Turn it on with plumes off to see the pattern.",
     how: "Measured by TROPOMI on Sentinel-5P, gridded at about 5 km. Clouds and bright desert ground leave gaps.",
   },
@@ -137,8 +137,8 @@ export default function Panel(props: Props) {
         <h1>What&apos;s near you?</h1>
         <p className="lede">Search an address, school or town, or tap any dot on the map.</p>
         <p className="coverage-note">
-          <span className="coverage-chip">Coverage</span> The core Permian Basin: Midland, Odessa and the towns around
-          them, from Hobbs and Pecos to Big Spring and Fort Stockton.
+          <span className="coverage-chip">Coverage</span> All of Texas. The dashed box is the Permian Basin focus zone
+          around Midland and Odessa, where the air grids are four times sharper.
         </p>
       </header>
 
@@ -169,7 +169,7 @@ export default function Panel(props: Props) {
             )}
             {nearby.no2 != null && nearby.no2Median != null && (
               <li>
-                NO₂ here is <b>{Math.round((nearby.no2 / nearby.no2Median) * 100)}%</b> of the basin median
+                NO₂ here is <b>{Math.round((nearby.no2 / nearby.no2Median) * 100)}%</b> of {nearby.medianLabel}
               </li>
             )}
           </ul>

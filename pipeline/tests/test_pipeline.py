@@ -38,7 +38,7 @@ def test_plumes_drop_bad_duplicates_and_out_of_region():
         _plume("a"),
         _plume("a"),  # duplicate
         _plume("b", quality="bad"),
-        _plume("c", lon=-90.0),  # outside the study region
+        _plume("c", lon=-90.0),  # outside Texas and the focus box
         _plume("d", ts="2026-12-01T10:00:00Z"),
     ]
     feats = plumes.to_features(items)
@@ -147,3 +147,26 @@ def test_safe_error_hides_credentials():
     leak = ValueError("{'type': 'service_account', 'private_key': '-----BEGIN PRIVATE KEY-----abc'}")
     assert "abc" not in safe_error(leak)
     assert safe_error(RuntimeError("FIRMS_MAP_KEY is not set")).startswith("RuntimeError: FIRMS")
+
+
+# ---------- region ----------
+
+def test_region_keeps_texas_and_focus_box_only():
+    from radar import region
+    assert region.in_region(-97.74, 30.27)  # Austin
+    assert region.in_region(-95.37, 29.76)  # Houston
+    assert region.in_region(-103.14, 32.70)  # Hobbs, NM: inside the Permian box
+    assert not region.in_region(-106.65, 35.08)  # Albuquerque
+    assert not region.in_region(-97.52, 35.47)  # Oklahoma City
+    assert not region.in_region(-100.5, 25.0)  # Mexico
+
+
+def test_combine_drops_coarse_cells_over_the_focus_box():
+    def cell(lon, lat, size):
+        h = size / 2
+        return {"type": "Feature", "properties": {"v": 1},
+                "geometry": {"type": "Polygon", "coordinates": [[[lon - h, lat - h], [lon + h, lat - h], [lon + h, lat + h], [lon - h, lat + h], [lon - h, lat - h]]]}}
+    basin = [cell(-102.2, 31.9, 0.025)]
+    state = [cell(-102.25, 31.95, 0.1), cell(-97.75, 30.25, 0.1), cell(-106.0, 35.0, 0.1)]
+    out = tropomi.combine(basin, state)
+    assert len(out) == 2 and out[1]["geometry"]["coordinates"][0][0][0] == -97.8

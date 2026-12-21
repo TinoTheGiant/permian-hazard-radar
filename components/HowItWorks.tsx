@@ -2,7 +2,7 @@ const STEPS = [
   {
     n: "01",
     title: "Satellites look down",
-    body: "Imaging spectrometers on Tanager-1 and NASA's EMIT spot single methane plumes. VIIRS sees flares burning at night. TROPOMI maps nitrogen dioxide and methane across the whole basin every day.",
+    body: "Imaging spectrometers on Tanager-1 and NASA's EMIT spot single methane plumes. VIIRS sees flares burning at night. TROPOMI maps nitrogen dioxide and methane across the basin, and all of Texas, every day.",
     tag: "Tanager-1 · EMIT · VIIRS · TROPOMI",
   },
   {
@@ -14,7 +14,7 @@ const STEPS = [
   {
     n: "03",
     title: "You check your block",
-    body: "Search an address, school or town to see what was detected within 5 km, how recently, and how the air there compares with the rest of the basin.",
+    body: "Search an address, school or town to see what was detected within 5 km, how recently, and how the air there compares with the rest of the basin or the state.",
     tag: "Next.js · MapLibre · OpenStreetMap",
   },
 ];

@@ -29,17 +29,19 @@ export default function Methods({ manifest, onClose }: { manifest: Manifest | nu
           <dd>
             Hot spots seen at night by the VIIRS sensors on three NOAA/NASA satellites, from NASA FIRMS. Detections within
             500 m are grouped into one site, and each site shows on how many nights it burned. Flaring burns off gas that
-            can&apos;t be sold or piped, and releases CO₂, NO₂ and unburned methane.
+            can&apos;t be sold or piped, and releases CO₂, NO₂ and unburned methane. Outside the oil fields, night-time
+            hot spots can also be refineries, chemical plants or wildfires.
           </dd>
           <dt><span className="swatch swatch-no2" /> NO₂</dt>
           <dd>
             Tropospheric nitrogen dioxide from the TROPOMI instrument on Sentinel-5P, averaged over 30 days on a ~2.5 km
-            grid. NO₂ irritates lungs and helps form ozone.
+            grid inside the Permian box and a ~10 km grid across the rest of Texas. NO₂ irritates lungs and helps form ozone.
           </dd>
           <dt><span className="swatch swatch-ch4" /> Regional methane</dt>
           <dd>
-            Column-average methane from TROPOMI, averaged over 60 days on a ~5 km grid. It shows where methane builds up
-            over the basin, not which site it came from.
+            Column-average methane from TROPOMI, averaged over 60 days on a ~5 km grid inside the
+            Permian box and a ~10 km grid elsewhere in Texas. It shows where methane builds up over a region, not which
+            site it came from.
           </dd>
         </dl>
 
