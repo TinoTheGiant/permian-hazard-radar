@@ -45,6 +45,18 @@ export default function Radar() {
   const [isMobile, setIsMobile] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [view, setView] = useState<View | null>(null);
+  // The map sits below the fold: load MapLibre only when its section comes near the viewport.
+  const [mapWanted, setMapWanted] = useState(false);
+  useEffect(() => {
+    const el = document.getElementById("map");
+    if (!el || mapWanted) return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setMapWanted(true), { rootMargin: "600px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [mapWanted]);
+  useEffect(() => {
+    if (fullscreen) setMapWanted(true);
+  }, [fullscreen]);
   // A view from a shared link, read once before the map is created.
   const [initialView, setInitialView] = useState<View | null | undefined>(undefined);
   // Only write the address bar once the visitor has changed something (or arrived via a link).
@@ -60,6 +72,7 @@ export default function Radar() {
     if (s.place) setPlace(s.place);
     setInitialView(s.view);
     if (s.view || s.place) {
+      setMapWanted(true);
       document.getElementById("map")?.scrollIntoView({ behavior: "instant" as ScrollBehavior });
       if (globalThis.matchMedia("(max-width: 760px)").matches) setFullscreen(true);
     }
@@ -131,7 +144,7 @@ export default function Radar() {
     <About />
     <Guide />
     <main className={`app ${fullscreen ? "fs" : ""} ${isMobile && !fullscreen ? "preview" : ""}`} id="map" aria-label="Interactive map">
-      {initialView !== undefined && <RadarMap initialView={initialView} onView={(v, byUser) => { if (byUser) touch(); setView(v); }} data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} frame={frame} radiusKm={radiusKm} isMobile={isMobile} fullscreen={fullscreen} />}
+      {initialView !== undefined && mapWanted && <RadarMap initialView={initialView} onView={(v, byUser) => { if (byUser) touch(); setView(v); }} data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} frame={frame} radiusKm={radiusKm} isMobile={isMobile} fullscreen={fullscreen} />}
       <Panel
         data={data}
         loadError={loadError}

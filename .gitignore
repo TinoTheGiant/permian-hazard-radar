@@ -10,3 +10,4 @@ __pycache__/
 *.tmp
 ee-key.json
 public/maplibre-gl-worker.mjs
+.lighthouseci/
