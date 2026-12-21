@@ -29,6 +29,10 @@ const runs = [
   { name: "map, desktop", url: "/?v=-102.3,31.8,7&l=plumes,flares,no2&f=30&p=365", ctx: { viewport: { width: 1440, height: 900 } }, include: "#map" },
   { name: "map, phone", url: "/?v=-102.3,31.8,7&l=plumes,flares,no2&f=30&p=365", ctx: devices["Pixel 7"], include: "#map" },
   { name: "methods, phone", url: "/methods", ctx: devices["Pixel 7"] },
+  // Dark mode is its own set of colours, so check its contrast too.
+  { name: "home, desktop, dark", url: "/", ctx: { viewport: { width: 1440, height: 900 }, colorScheme: "dark" } },
+  { name: "map, phone, dark", url: "/?v=-102.3,31.8,7&l=plumes,flares,no2&f=30&p=365", ctx: { ...devices["Pixel 7"], colorScheme: "dark" }, include: "#map" },
+  { name: "methods, desktop, dark", url: "/methods", ctx: { viewport: { width: 1440, height: 900 }, colorScheme: "dark" } },
 ];
 
 let failed = 0;

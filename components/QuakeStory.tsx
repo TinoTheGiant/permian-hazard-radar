@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTheme } from "@/lib/theme";
 import type { Manifest } from "@/lib/types";
 
 type YearRow = { year: number; texas: number; permian: number; permian_m4: number };
@@ -8,7 +9,8 @@ type YearRow = { year: number; texas: number; permian: number; permian_m4: numbe
 const W = 640;
 const H = 250;
 const M = { top: 22, right: 12, bottom: 44, left: 44 };
-const BAR = "#0891b2"; // quake cyan, validated against flare and plume colours
+// Quake cyan, validated against the flare and plume colours in each theme.
+const BAR = { light: "#0891b2", dark: "#12a8c2" };
 
 function niceMax(v: number): number {
   if (v <= 0) return 10;
@@ -17,6 +19,7 @@ function niceMax(v: number): number {
 }
 
 function YearChart({ rows }: { rows: YearRow[] }) {
+  const bar = BAR[useTheme()];
   const [hover, setHover] = useState<number | null>(null);
   const n = rows.length;
   const max = niceMax(Math.max(...rows.map((r) => r.permian), 1));
@@ -52,7 +55,7 @@ function YearChart({ rows }: { rows: YearRow[] }) {
               {hgt > 0 && (
                 <path
                   d={`M${x(i)},${M.top + ih} V${top + Math.min(4, hgt)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${M.top + ih} Z`}
-                  fill={BAR}
+                  fill={bar}
                   opacity={hover == null || hover === i ? 1 : 0.55}
                 />
               )}

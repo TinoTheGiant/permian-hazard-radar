@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import ThemeToggle from "./ThemeToggle";
 
 const LINKS = [
   { href: "#about", label: "About" },
@@ -41,6 +42,7 @@ export default function SiteNav({ onOpenMap }: { onMethods?: () => void; onOpenM
           <a href="/methods">Methods</a>
         </li>
       </ul>
+      <ThemeToggle />
       <a className="btn btn-ink btn-sm" href="#map" onClick={onOpenMap}>
         Explore the map <span aria-hidden="true">→</span>
       </a>

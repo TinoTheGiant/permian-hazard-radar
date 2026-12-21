@@ -8,17 +8,81 @@ import { paint } from "@/lib/grid";
 import type { View } from "@/lib/share";
 import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, QuakeProps, RadarData, Window, OperatorMatch } from "@/lib/types";
 import { QUAKE_WELL_RADIUS_KM, toCollection, wellsNear, type DisposalData } from "@/lib/quakes";
+import { useTheme, type Theme } from "@/lib/theme";
 
 // OpenFreeMap: free, no API key. (CARTO's CDN now returns "API KEY REQUIRED"
 // watermarked tiles to keyless requests, with HTTP 200, so it fails silently.)
-const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
+const BASEMAP: Record<Theme, string> = {
+  light: "https://tiles.openfreemap.org/styles/positron",
+  dark: "https://tiles.openfreemap.org/styles/dark",
+};
 
 // Used if the basemap can't load, so the data still shows on a plain canvas.
-const FALLBACK_STYLE: StyleSpecification = {
+const fallbackStyle = (t: Theme): StyleSpecification => ({
   version: 8,
   sources: {},
-  layers: [{ id: "bg", type: "background", paint: { "background-color": "#ece9e3" } }],
+  layers: [{ id: "bg", type: "background", paint: { "background-color": t === "dark" ? "#1c1b18" : "#ece9e3" } }],
+});
+
+const styleCache: Partial<Record<Theme, StyleSpecification>> = {};
+async function loadBasemap(t: Theme): Promise<StyleSpecification> {
+  if (styleCache[t]) return styleCache[t]!;
+  try {
+    const res = await fetch(BASEMAP[t]);
+    if (res.ok) return (styleCache[t] = (await res.json()) as StyleSpecification);
+  } catch {
+    /* fall through */
+  }
+  return fallbackStyle(t);
+}
+
+// Colours of the layers this site draws, per theme. Dark-mode data colours were
+// re-checked with the dataviz palette validator on the dark panel surface (#1a1917).
+type PaintProp = Parameters<maplibregl.Map["setPaintProperty"]>[1];
+type PaintSet = [layer: string, prop: PaintProp, value: string][];
+const THEME_PAINT: Record<Theme, PaintSet> = {
+  light: [
+    ["texas-edge", "line-color", "#111111"],
+    ["coverage-edge", "line-color", "#111111"],
+    ["outside-texas", "fill-color", "#f4f2ee"],
+    ["place-ring-fill", "fill-color", "#111111"],
+    ["place-ring-line", "line-color", "#111111"],
+    ["hotspots-fill", "fill-color", "#e5480b"],
+    ["hotspots-edge", "line-color", "#b8390a"],
+    ["flares-glow", "circle-color", "#ff6a1f"],
+    ["flares", "circle-color", "#e5480b"],
+    ["flares", "circle-stroke-color", "#ffffff"],
+    ["plumes-halo", "circle-color", "#7c3aed"],
+    ["plumes", "circle-color", "#7c3aed"],
+    ["plumes", "circle-stroke-color", "#ffffff"],
+    ["quakes", "circle-color", "#0891b2"],
+    ["quakes", "circle-stroke-color", "#0891b2"],
+    ["disposal", "circle-color", "#57534e"],
+  ],
+  dark: [
+    ["texas-edge", "line-color", "#f4f2ee"],
+    ["coverage-edge", "line-color", "#f4f2ee"],
+    ["outside-texas", "fill-color", "#0b0a09"],
+    ["place-ring-fill", "fill-color", "#f4f2ee"],
+    ["place-ring-line", "line-color", "#f4f2ee"],
+    ["hotspots-fill", "fill-color", "#f2622a"],
+    ["hotspots-edge", "line-color", "#f2622a"],
+    ["flares-glow", "circle-color", "#ff7a3d"],
+    ["flares", "circle-color", "#f2622a"],
+    ["flares", "circle-stroke-color", "#1a1917"],
+    ["plumes-halo", "circle-color", "#9b7ff2"],
+    ["plumes", "circle-color", "#9b7ff2"],
+    ["plumes", "circle-stroke-color", "#1a1917"],
+    ["quakes", "circle-color", "#12a8c2"],
+    ["quakes", "circle-stroke-color", "#12a8c2"],
+    ["disposal", "circle-color", "#a8a29e"],
+  ],
 };
+function applyThemePaint(map: maplibregl.Map, t: Theme) {
+  for (const [id, prop, value] of THEME_PAINT[t]) {
+    if (map.getLayer(id) && map.getPaintProperty(id, prop) !== value) map.setPaintProperty(id, prop, value);
+  }
+}
 
 // The map opens on all of Texas; the Permian stays outlined and one tap away.
 const COVERAGE = TEXAS;
@@ -48,9 +112,16 @@ interface Props {
 }
 
 type RGBA = [number, number, number, number];
-const STOPS: Record<"no2" | "ch4", RGBA[]> = {
-  no2: [[14, 124, 123, 0], [14, 124, 123, 0.22], [14, 124, 123, 0.45], [6, 78, 77, 0.7]],
-  ch4: [[162, 28, 175, 0], [162, 28, 175, 0.2], [162, 28, 175, 0.42], [91, 10, 99, 0.64]],
+const STOPS: Record<Theme, Record<"no2" | "ch4", RGBA[]>> = {
+  light: {
+    no2: [[14, 124, 123, 0], [14, 124, 123, 0.22], [14, 124, 123, 0.45], [6, 78, 77, 0.7]],
+    ch4: [[162, 28, 175, 0], [162, 28, 175, 0.2], [162, 28, 175, 0.42], [91, 10, 99, 0.64]],
+  },
+  // On a dark map, more is lighter.
+  dark: {
+    no2: [[45, 212, 191, 0], [45, 212, 191, 0.2], [45, 212, 191, 0.4], [153, 246, 228, 0.66]],
+    ch4: [[217, 70, 239, 0], [217, 70, 239, 0.2], [217, 70, 239, 0.4], [240, 171, 252, 0.62]],
+  },
 };
 
 function rangeFor(key: "no2" | "ch4", data: RadarData): [number, number] {
@@ -194,6 +265,12 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
   dataRef.current = data;
   const windowRef = useRef(window);
   windowRef.current = window;
+  const theme = useTheme();
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const mapThemeRef = useRef<Theme | null>(null);
+  // Ids of the basemap's own layers and sources, so a theme swap can keep ours.
+  const baseIdsRef = useRef<{ layers: Set<string>; sources: Set<string> }>({ layers: new Set(), sources: new Set() });
 
   // Create the map once.
   useEffect(() => {
@@ -202,13 +279,10 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
     let map: maplibregl.Map | null = null;
 
     (async () => {
-      let style: StyleSpecification | string = FALLBACK_STYLE;
-      try {
-        const res = await fetch(BASEMAP);
-        if (res.ok) style = (await res.json()) as StyleSpecification;
-      } catch {
-        /* keep the fallback */
-      }
+      const startTheme = themeRef.current;
+      const style = await loadBasemap(startTheme);
+      mapThemeRef.current = startTheme;
+      baseIdsRef.current = { layers: new Set(style.layers.map((l) => l.id)), sources: new Set(Object.keys(style.sources)) };
       if (cancelled || !container.current) return;
       maplibregl.setWorkerUrl(new URL("maplibre-gl-worker.mjs", document.baseURI).href);
       map = new maplibregl.Map({
@@ -261,7 +335,7 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
   const ensureGrid = (map: maplibregl.Map, key: "no2" | "ch4", before?: string) => {
     if (map.getLayer(key) || !dataRef.current) return;
     const [lo, hi] = rangeFor(key, dataRef.current);
-    const img = paint(dataRef.current[key], lo, hi, STOPS[key]);
+    const img = paint(dataRef.current[key], lo, hi, STOPS[mapThemeRef.current ?? themeRef.current][key]);
     if (!img) return;
     map.addSource(key, { type: "image", url: img.url, coordinates: img.coordinates });
     const opacity: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 7, 0.95, 10, 0.6, 13, 0.32];
@@ -304,6 +378,7 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
             data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], ring] } },
           });
           map.addLayer({ id: "outside-texas", type: "fill", source: "outside-texas", paint: { "fill-color": "#f4f2ee", "fill-opacity": 0.5 } }, map.getLayer("hotspots-fill") ? "hotspots-fill" : undefined);
+          applyThemePaint(map, mapThemeRef.current ?? "light");
         })
         .catch(() => {});
       // The Permian Basin box stays drawn at every zoom.
@@ -534,6 +609,7 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
     ensureContextLayers(map);
     show("quakes", visible.quakes);
     show("disposal", visible.disposal);
+    applyThemePaint(map, mapThemeRef.current ?? "light");
 
     const plumeFilter: ExpressionSpecification = [">=", ["get", "ts"], cutoffTs(plumeRange)];
     map.setFilter("plumes", plumeFilter);
@@ -546,6 +622,56 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
       "interpolate", ["linear"], ["/", ["get", nKey], window], 0, 0.12, 0.5, 0.35, 1, 0.6,
     ]);
   }, [visible, window, plumeRange, installed]);
+
+  // Light/dark: swap the basemap, keep every layer this site added, recolour them.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || mapThemeRef.current === theme) return;
+    let cancelled = false;
+    void loadBasemap(theme).then((next) => {
+      if (cancelled || mapRef.current !== map) return;
+      // The air grids are painted images; repaint them in the new theme's ramp.
+      for (const key of ["no2", "ch4"] as const) {
+        if (map.getLayer(key)) map.removeLayer(key);
+        if (map.getSource(key)) map.removeSource(key);
+      }
+      const base = baseIdsRef.current;
+      mapThemeRef.current = theme;
+      baseIdsRef.current = { layers: new Set(next.layers.map((l) => l.id)), sources: new Set(Object.keys(next.sources)) };
+      map.setStyle(next, {
+        diff: false,
+        transformStyle: (prev, fresh) => {
+          if (!prev) return fresh;
+          const ours = Object.fromEntries(Object.entries(prev.sources).filter(([id]) => !base.sources.has(id)));
+          const firstPrevLabel = prev.layers.findIndex((l) => base.layers.has(l.id) && l.type === "symbol");
+          const below: typeof prev.layers = [];
+          const above: typeof prev.layers = [];
+          prev.layers.forEach((l, i) => {
+            if (base.layers.has(l.id)) return;
+            (firstPrevLabel >= 0 && i < firstPrevLabel ? below : above).push(l);
+          });
+          const cut = fresh.layers.findIndex((l) => l.type === "symbol");
+          const at = cut < 0 ? fresh.layers.length : cut;
+          return {
+            ...fresh,
+            sources: { ...fresh.sources, ...ours },
+            layers: [...fresh.layers.slice(0, at), ...below, ...fresh.layers.slice(at), ...above],
+          };
+        },
+      });
+      map.once("style.load", () => {
+        if (cancelled) return;
+        applyThemePaint(map, theme);
+        for (const key of ["no2", "ch4"] as const) {
+          if (!visibleRef.current[key]) continue;
+          ensureGrid(map, key, "hotspots-fill");
+        }
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [theme, mapReady]);
 
   // Address marker and radius ring.
   useEffect(() => {

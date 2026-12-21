@@ -91,8 +91,8 @@ export default function OperatorBoard({ data }: { data: RadarData | null }) {
             ))}
           </div>
           <ul className="chart-legend" aria-hidden="true">
-            <li><i style={{ background: "#7c3aed" }} /> Plumes nearby</li>
-            <li><i style={{ background: "#e5480b" }} /> Flare sites nearby</li>
+            <li><i style={{ background: "var(--plume)" }} /> Plumes nearby</li>
+            <li><i style={{ background: "var(--flare)" }} /> Flare sites nearby</li>
           </ul>
         </div>
 
@@ -122,8 +122,8 @@ export default function OperatorBoard({ data }: { data: RadarData | null }) {
                     <td className="num">{r.closest}</td>
                     <td className="bar-col" aria-hidden="true">
                       <span className="ops-bar">
-                        {r.plumes > 0 && <span style={{ width: `${(r.plumes / max) * 100}%`, background: "#7c3aed" }} />}
-                        {r.flares > 0 && <span style={{ width: `${(r.flares / max) * 100}%`, background: "#e5480b" }} />}
+                        {r.plumes > 0 && <span style={{ width: `${(r.plumes / max) * 100}%`, background: "var(--plume)" }} />}
+                        {r.flares > 0 && <span style={{ width: `${(r.flares / max) * 100}%`, background: "var(--flare)" }} />}
                       </span>
                     </td>
                   </tr>
