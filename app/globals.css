@@ -507,3 +507,7 @@ section[id], header[id], footer[id] { scroll-margin-top: var(--nav-h); }
   .layer-info dd { font-size: 13.5px; }
   .info-btn { width: 22px; height: 22px; font-size: 12px; }
 }
+
+.about-links { margin: 4px 0 18px; font-family: var(--mono); font-size: 13px; }
+.about-links a { color: var(--text); border-bottom: 1px solid var(--line-strong); text-decoration: none; }
+.about-links a:hover { border-color: var(--accent); color: var(--accent); }

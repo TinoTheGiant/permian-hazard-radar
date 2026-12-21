@@ -28,6 +28,11 @@ export default function About() {
             I&apos;m Tino, a graduate computer science student. I built this to show how open data, a small automated
             pipeline and careful design can turn something hidden into something people can act on.
           </p>
+          <p className="about-links">
+            <a href="https://github.com/TinoTheGiant" target="_blank" rel="noopener noreferrer">
+              GitHub ↗
+            </a>
+          </p>
           <ul className="stack" aria-label="Built with">
             {STACK.map((s) => (
               <li key={s}>{s}</li>
