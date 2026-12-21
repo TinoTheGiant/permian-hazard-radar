@@ -381,7 +381,7 @@ section[id], header[id], footer[id] { scroll-margin-top: var(--nav-h); }
 .site-footer a, .site-footer button { color: #f4f2ee; text-decoration: none; font-size: 14px; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .site-footer a:hover, .site-footer button:hover { color: var(--flare-hot); }
 .footer-mono { font-family: var(--mono); font-size: 11px; color: #8a847a !important; }
-.footer-dim { font-size: 14px; color: #6f6a61; }
+.footer-dim { font-size: 14px; color: #a39d92; }
 .footer-base { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 56px; padding-top: 22px; border-top: 1px solid #2a2824; font-family: var(--mono); font-size: 11px; color: #8a847a; }
 
 @media (max-width: 960px) {
