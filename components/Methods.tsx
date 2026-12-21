@@ -69,6 +69,8 @@ export default function Methods({ manifest, onClose }: { manifest: Manifest | nu
           <li>No plume nearby does not mean no plume happened; it may mean no instrument looked that day.</li>
         </ul>
 
+        <p><a className="link" href="/methods">Read the full methods and limits page →</a></p>
+
         <h3>Sources and freshness</h3>
         <ul className="sources">
           {manifest &&

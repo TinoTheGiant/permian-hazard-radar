@@ -10,6 +10,8 @@
     "build": "next build",
     "start": "npx serve out",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --no-warnings lib/share.test.ts && node --experimental-strip-types --no-warnings lib/grid.test.ts",
+    "test:a11y": "node scripts/a11y-check.mjs",
     "test:pipeline": "cd pipeline && python -m pytest -q"
   },
   "dependencies": {
@@ -19,10 +21,12 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "playwright": "1.63.0",
     "typescript": "^5.9"
   }
 }

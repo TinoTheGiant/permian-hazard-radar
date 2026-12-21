@@ -19,7 +19,7 @@ const STEPS = [
   },
 ];
 
-export default function HowItWorks({ onMethods }: { onMethods: () => void }) {
+export default function HowItWorks(_props: { onMethods?: () => void }) {
   return (
     <section className="how" id="how" aria-labelledby="how-title">
       <div className="section-inner">
@@ -41,9 +41,9 @@ export default function HowItWorks({ onMethods }: { onMethods: () => void }) {
             that any company broke a rule, and no dot doesn&apos;t mean no leak: clouds and gaps between satellite passes hide
             things.
           </p>
-          <button className="link" onClick={onMethods}>
-            Read the full methods
-          </button>
+          <a className="link" href="/methods">
+            Read the full methods and limits →
+          </a>
         </div>
       </div>
     </section>
