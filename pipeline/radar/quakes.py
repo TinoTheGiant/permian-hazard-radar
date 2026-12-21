@@ -15,7 +15,7 @@ from typing import Any
 import requests
 
 from .config import TEXAS_BBOX, USER_AGENT
-from .region import in_region
+from .region import in_basin, in_region
 
 URL = "https://earthquake.usgs.gov/fdsnws/event/1/query"
 START = "2017-01-01"
@@ -74,6 +74,21 @@ def parse(data: dict[str, Any]) -> dict[str, Any]:
     return {"type": "FeatureCollection", "features": out}
 
 
+def by_year(fc: dict[str, Any]) -> list[dict[str, int]]:
+    """Quakes per year: all of Texas, inside the Permian box, and Permian M4+."""
+    rows: dict[int, dict[str, int]] = {}
+    for f in fc["features"]:
+        p = f["properties"]
+        r = rows.setdefault(p["year"], {"year": p["year"], "texas": 0, "permian": 0, "permian_m4": 0})
+        r["texas"] += 1
+        lon, lat = f["geometry"]["coordinates"]
+        if in_basin(lon, lat):
+            r["permian"] += 1
+            if p["mag"] >= 4:
+                r["permian_m4"] += 1
+    return [rows[y] for y in sorted(rows)]
+
+
 def run(today: date, session: requests.Session | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     s = session or requests.Session()
     s.headers.setdefault("User-Agent", USER_AGENT)
@@ -81,4 +96,4 @@ def run(today: date, session: requests.Session | None = None) -> tuple[dict[str,
     r.raise_for_status()
     fc = parse(r.json())
     mags = [f["properties"]["mag"] for f in fc["features"]]
-    return fc, {"since": START, "min_mag": MIN_MAG, "max_mag": max(mags) if mags else None}
+    return fc, {"since": START, "min_mag": MIN_MAG, "max_mag": max(mags) if mags else None, "by_year": by_year(fc)}
