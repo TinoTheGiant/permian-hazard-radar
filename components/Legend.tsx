@@ -30,6 +30,11 @@ export default function Legend({ data, visible, isMobile }: { data: RadarData | 
       <div className="legend-row">
         <span className="dot dot-plume" /> Methane plume <span className="muted">(bigger = higher rate)</span>
       </div>
+      {data.hotspots.features.length > 0 && (
+        <div className="legend-row">
+          <span className="sq sq-hot" /> Hotspot <span className="muted">(densest detections)</span>
+        </div>
+      )}
       {shown.map(({ key, cls }) => {
         const m = data.manifest.layers[key];
         return (

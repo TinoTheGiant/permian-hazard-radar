@@ -11,10 +11,11 @@ export default function Methods({ manifest, onClose }: { manifest: Manifest | nu
         <p className="kicker">How this works</p>
         <h2 id="methods-title">Seeing what the air is carrying</h2>
         <p>
-          The Permian Basin produces more oil than any other region in the United States. Much of what leaves the wells
-          never shows up in a smokestack you can see: methane leaks are invisible, flares burn off gas at night, and
-          nitrogen dioxide from engines and flares drifts over towns. Satellites can see all three. This map puts their
-          public data in one place, around Midland and Odessa.
+          Texas produces more oil and gas than any other state, and the Permian Basin around Midland and Odessa is the
+          busiest oil field in the country. Much of what leaves wells, pipelines and plants never shows up in a smokestack
+          you can see: methane leaks are invisible, flares burn off gas at night, and nitrogen dioxide from engines and
+          flares drifts over towns. Satellites can see all three. This map puts their public data for the whole state in
+          one place.
         </p>
 
         <h3>The layers</h3>
@@ -35,13 +36,20 @@ export default function Methods({ manifest, onClose }: { manifest: Manifest | nu
           <dt><span className="swatch swatch-no2" /> NO₂</dt>
           <dd>
             Tropospheric nitrogen dioxide from the TROPOMI instrument on Sentinel-5P, averaged over 30 days on a ~2.5 km
-            grid inside the Permian box and a ~10 km grid across the rest of Texas. NO₂ irritates lungs and helps form ozone.
+            grid across all of Texas. NO₂ irritates lungs and helps form ozone.
           </dd>
           <dt><span className="swatch swatch-ch4" /> Regional methane</dt>
           <dd>
-            Column-average methane from TROPOMI, averaged over 60 days on a ~5 km grid inside the
-            Permian box and a ~10 km grid elsewhere in Texas. It shows where methane builds up over a region, not which
+            Column-average methane from TROPOMI, averaged over 60 days on a ~5 km grid across
+            all of Texas. It shows where methane builds up over a region, not which
             site it came from.
+          </dd>
+          <dt><span className="swatch swatch-hot" /> Hotspots</dt>
+          <dd>
+            Plumes from the last 12 months and flare sites active in the last 90 days are counted on a 0.25° grid (about
+            25 km). Busy neighbouring cells are joined into regions, and the busiest regions become hotspots, named after
+            the oil field or industrial area they sit in. A hotspot shows where satellites keep seeing activity. It also
+            reflects where instruments look most often, so a quiet area is not proof of clean air.
           </dd>
           <dt>Nearby operators</dt>
           <dd>

@@ -13,6 +13,7 @@ import About from "./About";
 import Guide from "./Guide";
 import SourceStrip from "./SourceStrip";
 import type { LayerKey, Manifest, Place, PlumeRange, RadarData, Window } from "@/lib/types";
+import { EMPTY_GRID } from "@/lib/grid";
 
 // MapLibre needs the browser, so skip it during static rendering.
 const RadarMap = dynamic(() => import("./RadarMap"), { ssr: false });
@@ -37,6 +38,7 @@ export default function Radar() {
   const [plumeRange, setPlumeRange] = useState<PlumeRange>(365);
   const [place, setPlace] = useState<Place | null>(null);
   const [focus, setFocus] = useState<{ lon: number; lat: number; id: number } | null>(null);
+  const [frame, setFrame] = useState<{ bbox: [number, number, number, number]; id: number } | null>(null);
   const [methods, setMethods] = useState(false);
   const radiusKm = 5;
   const [isMobile, setIsMobile] = useState(false);
@@ -78,13 +80,14 @@ export default function Radar() {
         setLoadError("Couldn't load the data manifest.");
         return;
       }
-      const [plumes, flares, no2, ch4] = await Promise.all([
+      const [plumes, flares, no2, ch4, hotspots] = await Promise.all([
         loadJson("data/plumes.geojson", EMPTY),
         loadJson("data/flares.geojson", EMPTY),
-        loadJson("data/no2.geojson", EMPTY),
-        loadJson("data/ch4.geojson", EMPTY),
+        loadJson("data/no2.grid.json", EMPTY_GRID),
+        loadJson("data/ch4.grid.json", EMPTY_GRID),
+        loadJson("data/hotspots.geojson", EMPTY),
       ]);
-      setData({ manifest, plumes, flares, no2, ch4 } as unknown as RadarData);
+      setData({ manifest, plumes, flares, no2, ch4, hotspots } as unknown as RadarData);
     })();
   }, []);
 
@@ -96,7 +99,7 @@ export default function Radar() {
     <About />
     <Guide />
     <main className={`app ${fullscreen ? "fs" : ""} ${isMobile && !fullscreen ? "preview" : ""}`} id="map" aria-label="Interactive map">
-      <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} radiusKm={radiusKm} isMobile={isMobile} fullscreen={fullscreen} />
+      <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} frame={frame} radiusKm={radiusKm} isMobile={isMobile} fullscreen={fullscreen} />
       <Panel
         data={data}
         loadError={loadError}
@@ -109,6 +112,7 @@ export default function Radar() {
         place={place}
         setPlace={setPlace}
         onFocus={(lon, lat) => setFocus({ lon, lat, id: Date.now() })}
+        onFrame={(bbox) => setFrame({ bbox, id: Date.now() })}
         onMethods={() => setMethods(true)}
         radiusKm={radiusKm}
         isMobile={isMobile}

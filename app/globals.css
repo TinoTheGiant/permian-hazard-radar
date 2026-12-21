@@ -559,3 +559,21 @@ section[id], header[id], footer[id] { scroll-margin-top: var(--nav-h); }
   .guide-grid, .guide-dots { grid-template-columns: 1fr; }
   .guide-card { padding: 22px 18px 14px; }
 }
+
+/* ================= hotspots ================= */
+.tone-hot b { color: #b8390a; }
+.swatch-hot { border-radius: 3px; background: rgba(229, 72, 11, 0.18); border: 1px solid #b8390a; }
+.sq { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+.sq-hot { background: rgba(229, 72, 11, 0.16); border: 1px solid #b8390a; }
+.gd-hot { border-radius: 3px; background: rgba(229, 72, 11, 0.18); border: 1px solid #b8390a; }
+.hotspot-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px 4px 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); border: 1px solid rgba(184, 57, 10, 0.45); box-shadow: 0 4px 14px rgba(60, 48, 30, 0.14); font: 600 12px/1.1 var(--font); color: var(--text); cursor: pointer; white-space: nowrap; }
+.hotspot-tag:hover { border-color: #b8390a; }
+.hotspots-compact .hotspot-tag { padding: 3px; }
+.hotspots-compact .hotspot-tag .hs-name { display: none; }
+.hotspots-compact .hotspot-tag:hover .hs-name, .hotspots-compact .hotspot-tag:focus-visible .hs-name { display: inline; padding-right: 6px; }
+.hs-rank { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #b8390a; color: #fff; font: 600 10.5px/1 var(--mono); }
+.ranked.hotspots .rank-val { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+@media (max-width: 760px) {
+  .hotspot-tag { font-size: 11px; padding: 3px 8px 3px 3px; }
+  .hotspot-tag .hs-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+}

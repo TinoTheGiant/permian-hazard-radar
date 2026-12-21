@@ -10,20 +10,20 @@ const SITE = "https://permian-hazard-radar.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
-  title: "Permian Hazard Radar · Midland–Odessa",
+  title: "Texas Hazard Radar · methane, flares and NO₂ from space",
   description:
-    "Methane leaks, gas flares and nitrogen dioxide over Midland–Odessa, mapped from public satellite data and refreshed daily.",
+    "Methane leaks, gas flares and nitrogen dioxide across Texas, mapped from public satellite data and refreshed daily, with the hotspots highlighted.",
   openGraph: {
-    title: "Permian Hazard Radar",
+    title: "Texas Hazard Radar",
     description: "The invisible side of the oil patch, mapped from public satellite data.",
     type: "website",
     url: SITE,
-    siteName: "Permian Hazard Radar",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Permian Hazard Radar: methane plumes, gas flares and NO₂ over Texas" }],
+    siteName: "Texas Hazard Radar",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Texas Hazard Radar: methane plumes, gas flares and NO₂ over Texas" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Permian Hazard Radar",
+    title: "Texas Hazard Radar",
     description: "The invisible side of the oil patch, mapped from public satellite data.",
     images: ["/og.png"],
   },

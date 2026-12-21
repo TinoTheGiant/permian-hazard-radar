@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Place } from "@/lib/types";
 
-// Photon is a free OpenStreetMap geocoder. We bias results to the basin but search all of Texas.
+// Photon is a free OpenStreetMap geocoder, limited to Texas and biased to the middle of the state.
 const PHOTON = "https://photon.komoot.io/api/";
-const BIAS = { lon: -102.2, lat: 31.9 };
+const BIAS = { lon: -99.3, lat: 31.2 };
 const BBOX = "-106.7,25.8,-93.5,36.6";
 
 interface PhotonFeature {
@@ -21,9 +21,9 @@ function label(p: PhotonFeature["properties"]): string {
 
 const PRESETS: Place[] = [
   { name: "Downtown Midland", lon: -102.0779, lat: 31.9973 },
-  { name: "Downtown Odessa", lon: -102.3676, lat: 31.8457 },
-  { name: "Monahans", lon: -102.8924, lat: 31.5943 },
-  { name: "Andrews", lon: -102.5463, lat: 32.3187 },
+  { name: "Pasadena (Houston)", lon: -95.2091, lat: 29.6911 },
+  { name: "Karnes City", lon: -97.9006, lat: 28.885 },
+  { name: "Port Arthur", lon: -93.9399, lat: 29.885 },
 ];
 
 export default function AddressSearch({ onSelect, onFocus }: { onSelect: (p: Place | null) => void; onFocus?: () => void }) {

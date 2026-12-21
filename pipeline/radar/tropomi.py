@@ -1,9 +1,10 @@
 """Regional methane and NO2 averages from Sentinel-5P TROPOMI via Earth Engine.
 
 TROPOMI pixels are several kilometres across, so this layer shows *where* the
-air over the basin is enriched, not which facility is responsible. We average
-recent days to fill gaps from clouds, resample onto a regular grid and export
-each cell as a small square polygon.
+air is enriched, not which facility is responsible. We average recent days to
+fill gaps from clouds, resample onto one regular grid covering all of Texas,
+and export it as a compact quantised raster (see ``encode_grid``) that the
+site paints into an image. Cells outside Texas are left empty.
 
 Needs a Google Earth Engine service account (free for non-commercial use):
   EE_SERVICE_ACCOUNT_JSON  the key file's JSON text
@@ -15,11 +16,11 @@ from __future__ import annotations
 import base64
 import json
 import os
+import struct
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-from . import geojson
 from .config import BBOX, TEXAS_BBOX
 from .region import in_basin, in_texas
 
@@ -30,8 +31,7 @@ class Product:
     collection: str
     band: str
     days: int  # averaging window
-    cell: float  # grid size in degrees inside the Permian focus box
-    state_cell: float  # coarser grid size for the rest of Texas
+    cell: float  # grid size in degrees, statewide
     scale: float  # multiply raw values by this
     unit: str
     label: str
@@ -44,7 +44,6 @@ PRODUCTS = {
         band="tropospheric_NO2_column_number_density",
         days=30,
         cell=0.025,
-        state_cell=0.1,
         scale=1e6,  # mol/m² -> µmol/m²
         unit="µmol/m²",
         label="Tropospheric NO₂",
@@ -55,7 +54,6 @@ PRODUCTS = {
         band="CH4_column_volume_mixing_ratio_dry_air",
         days=60,  # methane retrievals are sparser, so average longer
         cell=0.05,
-        state_cell=0.1,
         scale=1.0,
         unit="ppb",
         label="Column methane",
@@ -105,63 +103,96 @@ def decode_key(raw: str) -> str:
     return text
 
 
-def cells_from_samples(
-    lons: list[list[float]],
-    lats: list[list[float]],
-    values: list[list[float]],
-    cell: float,
-    scale: float,
-) -> list[dict[str, Any]]:
-    """Turn sampled pixel-centre grids into square polygon features."""
-    half = cell / 2
-    features: list[dict[str, Any]] = []
-    for row_lon, row_lat, row_val in zip(lons, lats, values):
-        for lon, lat, val in zip(row_lon, row_lat, row_val):
-            if val is None or val == NODATA or val != val:
-                continue
-            w, e = round(lon - half, 5), round(lon + half, 5)
-            s, n = round(lat - half, 5), round(lat + half, 5)
-            features.append(
-                {
-                    "type": "Feature",
-                    "geometry": {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]},
-                    "properties": {"v": round(val * scale, 2)},
-                }
-            )
-    return features
+def mask_to_texas(rows: list[list[float]], west: float, south: float, cell: float) -> list[list[float | None]]:
+    """Blank cells whose centre is outside Texas (and outside the Permian focus box) or has no data.
+
+    ``rows`` run south to north and west to east, as Earth Engine's sampleRectangle returns them.
+    """
+    out: list[list[float | None]] = []
+    for r, row in enumerate(rows):
+        lat = south + (r + 0.5) * cell
+        line: list[float | None] = []
+        for c, val in enumerate(row):
+            lon = west + (c + 0.5) * cell
+            ok = val is not None and val != NODATA and val == val and (in_texas(lon, lat) or in_basin(lon, lat))
+            line.append(val if ok else None)
+        out.append(line)
+    return out
 
 
-def percentiles(features: list[dict[str, Any]], qs: tuple[float, ...] = (0.05, 0.5, 0.95)) -> dict[str, float]:
-    vals = sorted(f["properties"]["v"] for f in features)
+def encode_grid(rows: list[list[float | None]], west: float, south: float, cell: float, scale: float) -> dict[str, Any]:
+    """Pack a grid as uint16 little-endian, base64. 0 means no data; q>0 means lo + (q-1)*step.
+
+    Rows are stored north to south so the browser can paint them top-down.
+    """
+    vals = [v * scale for row in rows for v in row if v is not None]
+    if not vals:
+        return {"west": west, "south": south, "cell": cell, "w": 0, "h": 0, "lo": 0, "step": 1, "data": ""}
+    lo, hi = min(vals), max(vals)
+    step = (hi - lo) / 65534 or 1.0
+    buf = bytearray()
+    for row in reversed(rows):
+        for v in row:
+            q = 0 if v is None else 1 + int(round((v * scale - lo) / step))
+            buf += struct.pack("<H", q)
+    h = len(rows)
+    w = len(rows[0]) if rows else 0
+    return {
+        "west": west,
+        "south": south,
+        "north": round(south + h * cell, 6),
+        "east": round(west + w * cell, 6),
+        "cell": cell,
+        "w": w,
+        "h": h,
+        "lo": lo,
+        "step": step,
+        "data": base64.b64encode(bytes(buf)).decode("ascii"),
+    }
+
+
+def decode_grid(grid: dict[str, Any]) -> list[list[float | None]]:
+    """Inverse of encode_grid (north-to-south rows), for tests and stats."""
+    raw = base64.b64decode(grid["data"])
+    w, h = grid["w"], grid["h"]
+    qs = struct.unpack(f"<{w * h}H", raw)
+    return [[None if q == 0 else grid["lo"] + (q - 1) * grid["step"] for q in qs[r * w : (r + 1) * w]] for r in range(h)]
+
+
+def percentiles(vals: list[float], qs: tuple[float, ...] = (0.05, 0.5, 0.95)) -> dict[str, float]:
+    vals = sorted(vals)
     if not vals:
         return {}
     out = {}
     for q in qs:
         idx = min(len(vals) - 1, max(0, round(q * (len(vals) - 1))))
-        out[f"p{int(q * 100)}"] = vals[idx]
+        out[f"p{int(q * 100)}"] = round(vals[idx], 2)
     return out
 
 
-def _sample(ee: Any, mean: Any, bbox: tuple[float, ...], cell: float, scale: float) -> list[dict[str, Any]]:
+def grid_values(rows: list[list[float | None]], west: float, south: float, cell: float, scale: float, box: tuple[float, ...] | None = None) -> list[float]:
+    out = []
+    for r, row in enumerate(rows):
+        lat = south + (r + 0.5) * cell
+        for c, v in enumerate(row):
+            if v is None:
+                continue
+            if box is not None:
+                lon = west + (c + 0.5) * cell
+                if not (box[0] <= lon <= box[2] and box[1] <= lat <= box[3]):
+                    continue
+            out.append(v * scale)
+    return out
+
+
+def _sample(ee: Any, mean: Any, bbox: tuple[float, ...], cell: float) -> list[list[float]]:
     region = ee.Geometry.Rectangle(list(bbox), proj="EPSG:4326", geodesic=False)
     grid = ee.Projection("EPSG:4326").scale(cell, cell)
-    stack = mean.addBands(ee.Image.pixelLonLat()).reproject(grid)
-    props = stack.sampleRectangle(region=region, defaultValue=NODATA).getInfo()["properties"]
-    return cells_from_samples(props["longitude"], props["latitude"], props["v"], cell, scale)
+    props = mean.reproject(grid).sampleRectangle(region=region, defaultValue=NODATA).getInfo()["properties"]
+    return props["v"]  # rows south -> north
 
 
-def _center(feature: dict[str, Any]) -> tuple[float, float]:
-    ring = feature["geometry"]["coordinates"][0]
-    return (ring[0][0] + ring[2][0]) / 2, (ring[0][1] + ring[2][1]) / 2
-
-
-def combine(basin: list[dict[str, Any]], state: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Fine cells for the focus box, plus coarse cells elsewhere in Texas (none overlapping the box)."""
-    rest = [f for f in state if not in_basin(*_center(f)) and in_texas(*_center(f))]
-    return basin + rest
-
-
-def fetch_product(ee: Any, product: Product, today: date) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def fetch_product(ee: Any, product: Product, today: date) -> tuple[dict[str, Any], dict[str, Any]]:
     # OFFL products arrive a few days late, so end the window a few days back.
     end = today - timedelta(days=3)
     start = end - timedelta(days=product.days)
@@ -173,24 +204,25 @@ def fetch_product(ee: Any, product: Product, today: date) -> tuple[list[dict[str
         .mean()
         .rename("v")
     )
-    basin = _sample(ee, mean, BBOX, product.cell, product.scale)
-    state = _sample(ee, mean, TEXAS_BBOX, product.state_cell, product.scale)
-    features = combine(basin, state)
-    basin_stats = {f"basin_{k}": v for k, v in percentiles(basin).items()}
+    west, south = TEXAS_BBOX[0], TEXAS_BBOX[1]
+    rows = mask_to_texas(_sample(ee, mean, TEXAS_BBOX, product.cell), west, south, product.cell)
+    grid = encode_grid(rows, west, south, product.cell, product.scale)
+    vals = grid_values(rows, west, south, product.cell, product.scale)
+    basin = grid_values(rows, west, south, product.cell, product.scale, BBOX)
     meta = {
         "period_start": start.isoformat(),
         "period_end": end.isoformat(),
         "unit": product.unit,
         "label": product.label,
         "cell_deg": product.cell,
-        "state_cell_deg": product.state_cell,
-        **percentiles(features),
-        **basin_stats,
+        "format": "grid",
+        "count": len(vals),
+        **percentiles(vals),
+        **{f"basin_{k}": v for k, v in percentiles(basin).items()},
     }
-    return features, meta
+    return grid, meta
 
 
 def run(key: str, today: date | None = None, ee: Any = None) -> tuple[dict[str, Any], dict[str, Any]]:
     ee = ee or init_earth_engine()
-    features, meta = fetch_product(ee, PRODUCTS[key], today or date.today())
-    return geojson.feature_collection(features), meta
+    return fetch_product(ee, PRODUCTS[key], today or date.today())

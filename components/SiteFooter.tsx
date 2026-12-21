@@ -1,11 +1,12 @@
 import { fmtRelative } from "@/lib/geo";
 import type { LayerKey, Manifest } from "@/lib/types";
 
-const FILES: { key: LayerKey; label: string }[] = [
-  { key: "plumes", label: "Methane plumes" },
-  { key: "flares", label: "Flare sites" },
-  { key: "no2", label: "NO₂ grid" },
-  { key: "ch4", label: "Methane grid" },
+const FILES: { key: LayerKey | "hotspots"; label: string; file: string; fmt: string }[] = [
+  { key: "plumes", label: "Methane plumes", file: "plumes.geojson", fmt: "GeoJSON" },
+  { key: "flares", label: "Flare sites", file: "flares.geojson", fmt: "GeoJSON" },
+  { key: "hotspots", label: "Hotspots", file: "hotspots.geojson", fmt: "GeoJSON" },
+  { key: "no2", label: "NO₂ grid", file: "no2.grid.json", fmt: "Grid JSON" },
+  { key: "ch4", label: "Methane grid", file: "ch4.grid.json", fmt: "Grid JSON" },
 ];
 
 export default function SiteFooter({ manifest, onMethods }: { manifest: Manifest | null; onMethods: () => void }) {
@@ -18,7 +19,7 @@ export default function SiteFooter({ manifest, onMethods }: { manifest: Manifest
               <span />
             </span>
             <span className="brand-name">
-              Permian <b>Hazard Radar</b>
+              Texas <b>Hazard Radar</b>
             </span>
           </a>
           <p>A civic map of the industrial hazards you can&apos;t see, built from public satellite data.</p>
@@ -51,12 +52,13 @@ export default function SiteFooter({ manifest, onMethods }: { manifest: Manifest
           <h4>Download the data</h4>
           <ul>
             {FILES.map((f) => {
-              const ready = manifest?.layers[f.key] && manifest.layers[f.key].status !== "pending";
+              const meta = manifest?.layers[f.key];
+              const ready = meta && meta.status !== "pending";
               return (
                 <li key={f.key}>
                   {ready ? (
-                    <a href={`data/${f.key}.geojson`} download>
-                      {f.label} <span className="footer-mono">GeoJSON ↓</span>
+                    <a href={`data/${f.file}`} download>
+                      {f.label} <span className="footer-mono">{f.fmt} ↓</span>
                     </a>
                   ) : (
                     <span className="footer-dim">{f.label} · coming soon</span>

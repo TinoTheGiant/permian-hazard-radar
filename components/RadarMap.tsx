@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { BASIN, TEXAS, circle, cutoffTs } from "@/lib/geo";
+import { paint } from "@/lib/grid";
 import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Window, OperatorMatch } from "@/lib/types";
 
 // OpenFreeMap: free, no API key. (CARTO's CDN now returns "API KEY REQUIRED"
@@ -17,8 +18,8 @@ const FALLBACK_STYLE: StyleSpecification = {
   layers: [{ id: "bg", type: "background", paint: { "background-color": "#ece9e3" } }],
 };
 
-// The Permian focus box (sharp data) opens the map; users can zoom out to all of Texas.
-const COVERAGE = BASIN;
+// The map opens on all of Texas; the Permian stays outlined and one tap away.
+const COVERAGE = TEXAS;
 // Loose enough that a phone can still frame all of Texas.
 const MAX_BOUNDS: [number, number, number, number] = [-118, 18, -82, 43];
 const coveragePadding = (phone: boolean) =>
@@ -36,30 +37,24 @@ interface Props {
   plumeRange: PlumeRange;
   place: Place | null;
   focus: { lon: number; lat: number; id: number } | null;
+  frame: { bbox: [number, number, number, number]; id: number } | null;
   radiusKm: number;
   isMobile: boolean;
   fullscreen: boolean;
 }
 
-function rampFor(key: "no2" | "ch4", data: RadarData): ExpressionSpecification {
+type RGBA = [number, number, number, number];
+const STOPS: Record<"no2" | "ch4", RGBA[]> = {
+  no2: [[14, 124, 123, 0], [14, 124, 123, 0.22], [14, 124, 123, 0.45], [6, 78, 77, 0.7]],
+  ch4: [[162, 28, 175, 0], [162, 28, 175, 0.2], [162, 28, 175, 0.42], [91, 10, 99, 0.64]],
+};
+
+function rangeFor(key: "no2" | "ch4", data: RadarData): [number, number] {
   const meta = data.manifest.layers[key];
   const lo = meta?.p5 ?? DEFAULT_RANGE[key].p5;
   let hi = meta?.p95 ?? DEFAULT_RANGE[key].p95;
   if (hi <= lo) hi = lo + 1;
-  const mid = (lo + hi) / 2;
-  const colors =
-    key === "no2"
-      ? ["rgba(14,124,123,0)", "rgba(14,124,123,0.22)", "rgba(14,124,123,0.45)", "rgba(6,78,77,0.68)"]
-      : ["rgba(162,28,175,0)", "rgba(162,28,175,0.2)", "rgba(162,28,175,0.42)", "rgba(91,10,99,0.62)"];
-  return [
-    "interpolate",
-    ["linear"],
-    ["get", "v"],
-    lo, colors[0],
-    lo + (mid - lo) * 0.5, colors[1],
-    mid + (hi - mid) * 0.5, colors[2],
-    hi, colors[3],
-  ];
+  return [lo, hi];
 }
 
 function esc(s: string): string {
@@ -146,11 +141,11 @@ function flarePopup(p: FlareProps, window: Window): string {
       <dt>First seen</dt><dd>${esc(p.first_seen)}</dd>
     </dl>
     ${operatorsBlock(p, 750)}
-    <div class="pop-note">In the Permian, persistent night hot spots are almost always gas flares.<br/>Sources: NASA FIRMS, VIIRS; wells from Texas RRC / NM OCD</div>
+    <div class="pop-note">In Texas oil and gas fields, persistent night hot spots are almost always gas flares; near refineries and plants they can be industrial flares.<br/>Sources: NASA FIRMS, VIIRS; wells from Texas RRC / NM OCD</div>
   </div>`;
 }
 
-export default function RadarMap({ data, visible, window, plumeRange, place, focus, radiusKm, isMobile, fullscreen }: Props) {
+export default function RadarMap({ data, visible, window, plumeRange, place, focus, frame, radiusKm, isMobile, fullscreen }: Props) {
   const mobileRef = useRef(isMobile);
   mobileRef.current = isMobile;
   // Keep flown-to points clear of the panel: left side on desktop, bottom sheet on phones.
@@ -226,12 +221,17 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
       if (map.getSource("plumes")) return;
       const firstLabel = map.getStyle().layers?.find((l: { type: string; id: string }) => l.type === "symbol")?.id;
 
-      map.addSource("no2", { type: "geojson", data: data.no2 });
-      map.addSource("ch4", { type: "geojson", data: data.ch4 });
+      // Air grids: painted once into images (a few hundred KB of data instead of 100k polygons).
+      for (const key of ["no2", "ch4"] as const) {
+        const [lo, hi] = rangeFor(key, data);
+        const img = paint(data[key], lo, hi, STOPS[key]);
+        if (img) map.addSource(key, { type: "image", url: img.url, coordinates: img.coordinates });
+      }
+      map.addSource("hotspots", { type: "geojson", data: data.hotspots });
       map.addSource("flares", { type: "geojson", data: data.flares });
       map.addSource("plumes", { type: "geojson", data: data.plumes });
       map.addSource("place-ring", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      const [w, so, e, n] = COVERAGE;
+      const [w, so, e, n] = BASIN;
       map.addSource("coverage", {
         type: "geojson",
         data: {
@@ -253,18 +253,45 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
             type: "geojson",
             data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], ring] } },
           });
-          map.addLayer({ id: "outside-texas", type: "fill", source: "outside-texas", paint: { "fill-color": "#f4f2ee", "fill-opacity": 0.5 } }, "no2");
+          map.addLayer({ id: "outside-texas", type: "fill", source: "outside-texas", paint: { "fill-color": "#f4f2ee", "fill-opacity": 0.5 } }, map.getLayer("hotspots-fill") ? "hotspots-fill" : undefined);
         })
         .catch(() => {});
-      // The Permian focus box stays drawn at every zoom.
+      // The Permian Basin box stays drawn at every zoom.
       map.addLayer({ id: "coverage-edge", type: "line", source: "coverage", paint: { "line-color": "#111111", "line-width": 1.2, "line-dasharray": [4, 3], "line-opacity": 0.7 } });
       const tag = document.createElement("div");
       tag.className = "coverage-tag";
-      tag.textContent = "Permian Basin · focus zone";
+      tag.textContent = "Permian Basin";
       new maplibregl.Marker({ element: tag, anchor: "bottom-left" }).setLngLat([w, n]).addTo(map);
 
-      map.addLayer({ id: "no2", type: "fill", source: "no2", paint: { "fill-color": rampFor("no2", data), "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0.9, 10, 0.55, 13, 0.3] } }, firstLabel);
-      map.addLayer({ id: "ch4", type: "fill", source: "ch4", paint: { "fill-color": rampFor("ch4", data), "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0.9, 10, 0.55, 13, 0.3] } }, firstLabel);
+      const gridOpacity: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 7, 0.95, 10, 0.6, 13, 0.32];
+      for (const key of ["no2", "ch4"] as const) {
+        if (map.getSource(key)) map.addLayer({ id: key, type: "raster", source: key, paint: { "raster-opacity": gridOpacity, "raster-resampling": "nearest", "raster-fade-duration": 0 } }, firstLabel);
+      }
+
+      // Hotspots: where detections are densest. Soft fill, dashed edge, a label you can tap.
+      map.addLayer({ id: "hotspots-fill", type: "fill", source: "hotspots", paint: { "fill-color": "#e5480b", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0.1, 9, 0.05, 12, 0.0], "fill-antialias": false } }, firstLabel);
+      map.addLayer({ id: "hotspots-edge", type: "line", source: "hotspots", paint: { "line-color": "#b8390a", "line-width": 1, "line-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0.5, 10, 0.25] } }, firstLabel);
+      for (const f of data.hotspots.features) {
+        const p = f.properties;
+        const center = typeof p.center === "string" ? JSON.parse(p.center) : p.center;
+        const bbox = typeof p.bbox === "string" ? JSON.parse(p.bbox) : p.bbox;
+        const el = document.createElement("button");
+        el.className = "hotspot-tag";
+        el.type = "button";
+        el.innerHTML = `<span class="hs-rank">${p.rank}</span><span class="hs-name">${esc(p.name)}</span>`;
+        el.setAttribute("aria-label", `Zoom to hotspot ${p.rank}: ${p.name}`);
+        el.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          map.fitBounds(bbox, { padding: padding(), duration: 900 });
+        });
+        el.title = p.name;
+        new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat(center).addTo(map);
+      }
+      // At statewide zoom the Permian's two hotspots sit side by side, so show just
+      // the numbered badges until the map is zoomed in enough for names to fit.
+      const syncLabels = () => map.getContainer().classList.toggle("hotspots-compact", map.getZoom() < 6.6);
+      syncLabels();
+      map.on("zoomend", syncLabels);
 
       map.addLayer({
         id: "place-ring-fill",
@@ -429,6 +456,11 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
     mapRef.current.flyTo({ center: [focus.lon, focus.lat], zoom: 12.5, speed: 1.4, padding: padding() });
   }, [focus]);
 
+  useEffect(() => {
+    if (!frame || !mapRef.current) return;
+    mapRef.current.fitBounds(frame.bbox, { padding: padding(), duration: 900 });
+  }, [frame]);
+
   // Inside the scrolling page the map uses cooperative gestures; full-screen, it takes every gesture.
   useEffect(() => {
     const map = mapRef.current;
@@ -444,14 +476,14 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
     return () => cancelAnimationFrame(raf);
   }, [fullscreen, mapReady]);
 
-  const resetView = () => mapRef.current?.fitBounds(COVERAGE, { padding: coveragePadding(mobileRef.current), duration: 900 });
+  const resetView = () => mapRef.current?.fitBounds(BASIN, { padding: coveragePadding(mobileRef.current), duration: 900 });
   const texasView = () => mapRef.current?.fitBounds(TEXAS, { padding: coveragePadding(mobileRef.current), duration: 900 });
 
   return (
     <>
-      <div ref={container} className="map" aria-label="Map of industrial hazard detections around Midland and Odessa" />
+      <div ref={container} className="map" aria-label="Map of industrial hazard detections across Texas" />
       <div className="view-switch" role="group" aria-label="Map view">
-        <button className="reset-view" onClick={resetView} aria-label="Zoom to the Permian Basin focus zone">
+        <button className="reset-view" onClick={resetView} aria-label="Zoom to the Permian Basin">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
           <span>Permian</span>
         </button>

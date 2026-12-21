@@ -26,7 +26,7 @@ export default function SiteNav({ onMethods, onOpenMap }: { onMethods: () => voi
           <span />
         </span>
         <span className="brand-name">
-          Permian <b>Hazard Radar</b>
+          Texas <b>Hazard Radar</b>
         </span>
       </a>
       <ul className="nav-links">

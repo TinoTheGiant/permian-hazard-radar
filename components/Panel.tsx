@@ -20,7 +20,7 @@ const INFO: Record<LayerKey, LayerInfo> = {
   },
   no2: {
     what: "Nitrogen dioxide, a lung irritant from engines, compressors and flares that also helps form ozone smog.",
-    read: "Darker teal squares mean more NO₂ in the air column above that spot, averaged over the last 30 days. Compare an area with the median in the legend. Inside the Permian box the grid is about 2.5 km; across the rest of Texas it is about 10 km.",
+    read: "Darker teal squares mean more NO₂ in the air column above that spot, averaged over the last 30 days. Compare an area with the median in the legend. The grid is about 2.5 km across all of Texas.",
     how: "Measured daily by TROPOMI on Copernicus Sentinel-5P, gridded at about 2.5 km. It describes the whole air column, not street-level air.",
   },
   ch4: {
@@ -30,11 +30,11 @@ const INFO: Record<LayerKey, LayerInfo> = {
   },
 };
 
-const LAYERS: { key: LayerKey; title: string; blurb: string; swatch: string; file: string }[] = [
-  { key: "plumes", title: "Methane plumes", blurb: "Leaks seen from orbit and aircraft", swatch: "swatch-plume", file: "plumes" },
-  { key: "flares", title: "Gas flares", blurb: "Night-time heat sources", swatch: "swatch-flare", file: "flares" },
-  { key: "no2", title: "Nitrogen dioxide", blurb: "30-day average, ~2.5 km grid", swatch: "swatch-no2", file: "no2" },
-  { key: "ch4", title: "Regional methane", blurb: "60-day average, ~5 km grid", swatch: "swatch-ch4", file: "ch4" },
+const LAYERS: { key: LayerKey; title: string; blurb: string; swatch: string; file: string; fmt: string }[] = [
+  { key: "plumes", title: "Methane plumes", blurb: "Leaks seen from orbit and aircraft", swatch: "swatch-plume", file: "plumes.geojson", fmt: "GeoJSON" },
+  { key: "flares", title: "Gas flares", blurb: "Night-time heat sources", swatch: "swatch-flare", file: "flares.geojson", fmt: "GeoJSON" },
+  { key: "no2", title: "Nitrogen dioxide", blurb: "30-day average, ~2.5 km grid statewide", swatch: "swatch-no2", file: "no2.grid.json", fmt: "Grid" },
+  { key: "ch4", title: "Regional methane", blurb: "60-day average, ~5 km grid statewide", swatch: "swatch-ch4", file: "ch4.grid.json", fmt: "Grid" },
 ];
 
 interface Props {
@@ -49,6 +49,7 @@ interface Props {
   place: Place | null;
   setPlace: (p: Place | null) => void;
   onFocus: (lon: number, lat: number) => void;
+  onFrame: (bbox: [number, number, number, number]) => void;
   onMethods: () => void;
   radiusKm: number;
   isMobile: boolean;
@@ -89,8 +90,6 @@ export default function Panel(props: Props) {
       flares: flares.length,
       totalKgH,
       biggest,
-      no2: data.no2.features.length,
-      ch4: data.ch4.features.length,
     };
   }, [data, window, plumeRange]);
 
@@ -137,8 +136,8 @@ export default function Panel(props: Props) {
         <h1>What&apos;s near you?</h1>
         <p className="lede">Search an address, school or town, or tap any dot on the map.</p>
         <p className="coverage-note">
-          <span className="coverage-chip">Coverage</span> All of Texas. The dashed box is the Permian Basin focus zone
-          around Midland and Odessa, where the air grids are four times sharper.
+          <span className="coverage-chip">Coverage</span> All of Texas. Shaded orange areas are hotspots, where
+          satellites see the most plumes and flares. The dashed box marks the Permian Basin.
         </p>
       </header>
 
@@ -258,8 +257,8 @@ export default function Panel(props: Props) {
                     <span className="layer-stat">
                       <span>{layerStat(l.key)}</span>
                       {meta && meta.status !== "pending" && (
-                        <a href={`data/${l.file}.geojson`} download onClick={(e) => e.stopPropagation()} aria-label={`Download ${l.title} as GeoJSON`}>
-                          GeoJSON ↓
+                        <a href={`data/${l.file}`} download onClick={(e) => e.stopPropagation()} aria-label={`Download ${l.title} as ${l.fmt}`}>
+                          {l.fmt} ↓
                         </a>
                       )}
                     </span>
@@ -281,6 +280,29 @@ export default function Panel(props: Props) {
           })}
         </ul>
       </section>
+
+      {data && data.hotspots.features.length > 0 && (
+        <section>
+          <div className="section-head">
+            <h2>Hotspots across Texas</h2>
+            <span className="muted">densest detections</span>
+          </div>
+          <ol className="ranked hotspots">
+            {data.hotspots.features.map((f) => {
+              const p = f.properties;
+              const bbox = (typeof p.bbox === "string" ? JSON.parse(p.bbox) : p.bbox) as [number, number, number, number];
+              return (
+                <li key={p.rank}>
+                  <button onClick={() => { props.onFrame(bbox); if (isMobile) setCollapsed(true); }}>
+                    <span className="rank-val"><span className="hs-rank">{p.rank}</span> {p.name}</span>
+                    <span className="rank-meta">{p.plumes.toLocaleString()} plumes in the last year · {p.flares} active flare sites</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
 
       {counts && counts.biggest.length > 0 && (
         <section>
