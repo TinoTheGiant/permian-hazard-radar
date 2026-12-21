@@ -170,3 +170,33 @@ def test_combine_drops_coarse_cells_over_the_focus_box():
     state = [cell(-102.25, 31.95, 0.1), cell(-97.75, 30.25, 0.1), cell(-106.0, 35.0, 0.1)]
     out = tropomi.combine(basin, state)
     assert len(out) == 2 and out[1]["geometry"]["coordinates"][0][0][0] == -97.8
+
+
+# ---------- operators ----------
+
+def test_operator_matching_counts_live_wells_by_operator():
+    from radar import operators as ops
+    lon, lat = -102.2, 31.9
+    near = lambda m: lon + m / (111_320.0 * 0.8486)  # cos(31.9°)
+    wells = {}
+    for src, ident, x in [("tx", "00100001", near(100)), ("tx", "00100002", near(200)), ("tx", "00100003", near(300)),
+                          ("tx", "00100004", near(900)), ("nm", "APACHE CORPORATION", near(50))]:
+        t = ops.tile_key(ops.tile_of(x, lat))
+        wells.setdefault(t, []).append([src, ident, x, lat])
+    tx = {"00100001": ["DIAMONDBACK E&P LLC", "1", "PRODUCING"], "00100002": ["DIAMONDBACK E&P LLC", "1", "SHUT IN"],
+          "00100003": ["OXY USA INC.", "2", "PLUGGED"], "00100004": ["FAR AWAY LLC", "3", "PRODUCING"]}
+    n, top = ops.nearby_operators(lon, lat, 500, wells, tx)
+    assert n == 3
+    assert top[0][:2] == ["DIAMONDBACK E&P LLC", 2] and abs(top[0][2] - 100) <= 2
+    assert top[1][0] == "APACHE CORPORATION"
+
+
+def test_wellbore_rows_and_latest_file():
+    from radar import operators as ops
+    rows = ['"06","001","00100043","ANDERSON","G","WILLIAMS  A. C.","16481426","CAYUGA","015896"," 1 ","","84 ENERGY  LLC","856467","Land Well","","7506","202601","","PRODUCING","202601"',
+            '"06","001","00199999","ANDERSON","O","X","1","Y","2"," 1 ","","OTHER","1","Land Well","","1","1","","PRODUCING","1"']
+    assert ops.parse_wellbore_rows(rows, {"00100043"}) == {"00100043": ["84 ENERGY LLC", "856467", "PRODUCING"]}
+    files = [("a", "OG_WELLBORE_EWA_Report.csv"), ("b", "OG_WELLBORE_EWA_Report_2026-11-03.csv"), ("c", "OG_WELLBORE_EWA_Report_2026-12-02.csv")]
+    assert ops.latest_wellbore_file(files) == ("c", "OG_WELLBORE_EWA_Report_2026-12-02.csv")
+    assert ops.tx_symbol_is_live("Oil Well") and ops.tx_symbol_is_live("Shut-In Gas")
+    assert not ops.tx_symbol_is_live("Plugged Oil Well") and not ops.tx_symbol_is_live("Permitted Location")

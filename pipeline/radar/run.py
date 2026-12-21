@@ -15,7 +15,7 @@ import traceback
 from datetime import date, datetime, timezone
 from typing import Any, Callable
 
-from . import flares, geojson, plumes, tropomi
+from . import flares, geojson, operators, plumes, tropomi
 from .config import BBOX, PUBLIC_DATA, WINDOWS
 
 MANIFEST = PUBLIC_DATA / "manifest.json"
@@ -35,6 +35,11 @@ SOURCES = {
         "name": "Sentinel-5P TROPOMI tropospheric NO₂",
         "url": "https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S5P_OFFL_L3_NO2",
         "credit": "Copernicus Sentinel-5P via Google Earth Engine",
+    },
+    "operators": {
+        "name": "Operators of wells near each plume and flare",
+        "url": "https://www.rrc.texas.gov/resource-center/research/data-sets-available-for-download/",
+        "credit": "Texas Railroad Commission; New Mexico Oil Conservation Division",
     },
     "ch4": {
         "name": "Sentinel-5P TROPOMI column methane",
@@ -75,9 +80,28 @@ def refresh_layer(key: str, fetch: Callable[[], tuple[dict[str, Any], dict[str, 
     return entry
 
 
+def refresh_operators(previous: dict[str, Any]) -> dict[str, Any]:
+    """Add nearby-operator context to the plume and flare files already on disk."""
+    entry: dict[str, Any] = {**SOURCES["operators"], **{k: v for k, v in previous.items() if k not in SOURCES["operators"]}}
+    try:
+        pl = geojson.read(PUBLIC_DATA / "plumes.geojson") or {"type": "FeatureCollection", "features": []}
+        fl = geojson.read(PUBLIC_DATA / "flares.geojson") or {"type": "FeatureCollection", "features": []}
+        meta = operators.run(pl, fl)
+        geojson.write(PUBLIC_DATA / "plumes.geojson", pl)
+        geojson.write(PUBLIC_DATA / "flares.geojson", fl)
+        entry.update(meta)
+        entry.update(status="ok", error=None)
+        print(f"[operators] ok: {meta['plumes_matched']} plumes, {meta['flares_matched']} flares matched")
+    except Exception as exc:
+        traceback.print_exc()
+        entry.update(status="stale" if previous.get("status") in ("ok", "stale") else "pending", error=safe_error(exc))
+        print(f"[operators] failed: {exc}", file=sys.stderr)
+    return entry
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--only", default="plumes,flares,no2,ch4")
+    parser.add_argument("--only", default="plumes,flares,operators,no2,ch4")
     args = parser.parse_args(argv)
     wanted = [k.strip() for k in args.only.split(",") if k.strip()]
 
@@ -98,6 +122,9 @@ def main(argv: list[str] | None = None) -> int:
         "ch4": lambda: tropomi.run("ch4", today, ee()),
     }
     for key in wanted:
+        if key == "operators":
+            layers[key] = refresh_operators(layers.get(key, {}))
+            continue
         layers[key] = refresh_layer(key, fetchers[key], layers.get(key, {}))
 
     manifest.update(generated_at=now_iso(), bbox=list(BBOX), windows=list(WINDOWS), layers=layers)

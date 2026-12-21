@@ -43,6 +43,14 @@ export default function Methods({ manifest, onClose }: { manifest: Manifest | nu
             Permian box and a ~10 km grid elsewhere in Texas. It shows where methane builds up over a region, not which
             site it came from.
           </dd>
+          <dt>Nearby operators</dt>
+          <dd>
+            Each plume and flare lists the operators of active wells within 500 m (plumes) or 750 m (flares). Texas well
+            locations come from the Railroad Commission&apos;s GIS layer, joined by API number to its monthly wellbore file
+            for the current operator. New Mexico wells come from the Oil Conservation Division. Plugged, dry and cancelled
+            wells are left out. Pipelines, compressor stations and processing plants are not included, so a nearby operator
+            is context for a question, not the answer.
+          </dd>
         </dl>
 
         <h3>What this map can&apos;t tell you</h3>

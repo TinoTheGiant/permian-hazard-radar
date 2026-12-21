@@ -87,7 +87,13 @@ export default function SiteFooter({ manifest, onMethods }: { manifest: Manifest
       </div>
       <div className="section-inner footer-base">
         <span>Detections are not findings of wrongdoing by any operator.</span>
-        <span>Designed and built by Tino · {new Date().getFullYear()}</span>
+        <span>
+          Designed and built by{" "}
+          <a href="https://github.com/TinoTheGiant" target="_blank" rel="noopener noreferrer">
+            Tino
+          </a>{" "}
+          · {new Date().getFullYear()}
+        </span>
       </div>
     </footer>
   );
