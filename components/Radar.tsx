@@ -12,6 +12,7 @@ import SiteFooter from "./SiteFooter";
 import About from "./About";
 import Guide from "./Guide";
 import SourceStrip from "./SourceStrip";
+import Trends, { type TrendsData } from "./Trends";
 import type { LayerKey, Manifest, Place, PlumeRange, RadarData, Window } from "@/lib/types";
 import { EMPTY_GRID } from "@/lib/grid";
 import { buildShare, parseShare, type View } from "@/lib/share";
@@ -34,6 +35,7 @@ async function loadJson<T>(path: string, fallback: T): Promise<T> {
 export default function Radar() {
   const [data, setData] = useState<RadarData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [trends, setTrends] = useState<TrendsData | null>(null);
   const [visible, setVisible] = useState<Record<LayerKey, boolean>>({ plumes: true, flares: true, no2: true, ch4: false });
   const [window, setWindow] = useState<Window>(30);
   const [plumeRange, setPlumeRange] = useState<PlumeRange>(365);
@@ -133,6 +135,7 @@ export default function Radar() {
         loadJson("data/hotspots.geojson", EMPTY),
       ]);
       setData({ manifest, plumes, flares, no2, ch4, hotspots } as unknown as RadarData);
+      setTrends(await loadJson<TrendsData | null>("data/trends.json", null));
     })();
   }, []);
 
@@ -182,6 +185,7 @@ export default function Radar() {
         </div>
       )}
     </main>
+    <Trends data={trends} />
     <HowItWorks onMethods={() => setMethods(true)} />
     <SiteFooter manifest={data?.manifest ?? null} onMethods={() => setMethods(true)} />
     {methods && <Methods manifest={data?.manifest ?? null} onClose={() => setMethods(false)} />}

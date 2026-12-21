@@ -625,3 +625,29 @@ section[id], header[id], footer[id] { scroll-margin-top: var(--nav-h); }
   .mp-card dd { margin-bottom: 8px; }
   .methods-page .nav-links { display: none; }
 }
+
+/* ================= trends ================= */
+.trends { padding: 96px 0; border-top: 1px solid var(--line); }
+.trends h2 { font-family: var(--font); text-transform: none; color: var(--text); margin: 14px 0 40px; font-size: clamp(32px, 4.4vw, 56px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; max-width: 18ch; }
+.trend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.trend-card { background: var(--panel-solid); border: 1px solid var(--line); border-radius: 16px; padding: 24px; min-width: 0; }
+.trend-card h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -0.01em; }
+.trend-sub { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.chart-wrap { position: relative; }
+.chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.chart-tick { font: 11px var(--mono); fill: var(--muted); }
+.chart-label { font: 600 12px var(--font); fill: var(--text); }
+.chart-tip { position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; display: grid; gap: 3px; padding: 8px 10px; background: #111; color: #f4f2ee; border-radius: 8px; font-size: 12.5px; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,0.18); }
+.chart-tip span { display: flex; align-items: center; gap: 6px; }
+.chart-tip .muted { color: #b9b3a8; }
+.chart-tip i, .chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.chart-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.chart-legend li { display: flex; align-items: center; gap: 6px; }
+.trend-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 10px; }
+.trend-empty { color: var(--muted); padding: 40px 0; text-align: center; }
+.trend-table { margin-top: 14px; font-size: 13px; }
+.trend-table summary { cursor: pointer; color: var(--text); text-decoration: underline; text-underline-offset: 3px; width: max-content; }
+.trend-table table { margin-top: 10px; width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; display: block; max-height: 240px; overflow: auto; }
+.trend-table th, .trend-table td { text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--line); }
+.trend-table th:first-child, .trend-table td:first-child { text-align: left; }
+@media (max-width: 900px) { .trend-grid { grid-template-columns: 1fr; } .trends { padding: 64px 0; } }
