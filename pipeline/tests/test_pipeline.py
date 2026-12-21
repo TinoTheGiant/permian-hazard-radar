@@ -306,6 +306,8 @@ def test_quakes_parse_keeps_texas_events_and_slims_props():
     assert [f["properties"]["id"] for f in fc["features"]] == ["tx1"]
     p = fc["features"][0]["properties"]
     assert p["mag"] == 4.2 and p["depth_km"] == 6.2 and p["date"] == "2023-11-14" and p["net"] == "tx"
+    rows = quakes.by_year(fc)
+    assert rows == [{"year": 2023, "texas": 1, "permian": 1, "permian_m4": 1}]
     q = quakes.params(date(2026, 12, 20))
     assert q["minmagnitude"] == 2.0 and q["endtime"] == "2026-12-20" and q["format"] == "geojson"
 

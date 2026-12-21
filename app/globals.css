@@ -698,3 +698,20 @@ section[id], header[id], footer[id] { scroll-margin-top: var(--nav-h); }
 /* ================= earthquakes and disposal wells ================= */
 .dot-quake { background: rgba(8, 145, 178, 0.16); border: 2px solid var(--quake); width: 12px; height: 12px; }
 .dot-disposal { background: var(--disposal); width: 6px; height: 6px; margin: 0 3px; }
+
+/* ================= why earthquakes ================= */
+.qs { padding: 96px 0; border-top: 1px solid var(--line); }
+.qs h2 { font-family: var(--font); text-transform: none; color: var(--text); margin: 14px 0 40px; font-size: clamp(32px, 4.4vw, 56px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; max-width: 18ch; }
+.qs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px; align-items: start; }
+.qs-copy p { margin: 0 0 16px; font-size: 16px; line-height: 1.6; color: var(--text); max-width: 62ch; }
+.qs-copy .qs-lede { font-size: 19px; line-height: 1.5; letter-spacing: -0.01em; }
+.qs-points { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 12px; }
+.qs-points li { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-solid); font-size: 14.5px; line-height: 1.55; }
+.qs-points a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.qs-m4 { font-size: 10.5px; }
+.qs-sources { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+.qs-sources a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 900px) {
+  .qs { padding: 64px 0; }
+  .qs-grid { grid-template-columns: 1fr; gap: 24px; }
+}

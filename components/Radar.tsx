@@ -13,6 +13,7 @@ import About from "./About";
 import Guide from "./Guide";
 import SourceStrip from "./SourceStrip";
 import Trends, { type TrendsData } from "./Trends";
+import QuakeStory from "./QuakeStory";
 import OperatorBoard from "./OperatorBoard";
 import type { LayerKey, Manifest, Place, PlumeRange, RadarData, Window } from "@/lib/types";
 import { EMPTY_GRID } from "@/lib/grid";
@@ -188,6 +189,7 @@ export default function Radar() {
     </main>
     <Trends data={trends} />
     <OperatorBoard data={data} />
+    <QuakeStory manifest={data?.manifest ?? null} />
     <HowItWorks onMethods={() => setMethods(true)} />
     <SiteFooter manifest={data?.manifest ?? null} onMethods={() => setMethods(true)} />
     {methods && <Methods manifest={data?.manifest ?? null} onClose={() => setMethods(false)} />}
