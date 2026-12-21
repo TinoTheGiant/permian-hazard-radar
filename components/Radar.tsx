@@ -10,6 +10,7 @@ import Hero from "./Hero";
 import HowItWorks from "./HowItWorks";
 import SiteFooter from "./SiteFooter";
 import About from "./About";
+import Guide from "./Guide";
 import SourceStrip from "./SourceStrip";
 import type { LayerKey, Manifest, Place, PlumeRange, RadarData, Window } from "@/lib/types";
 
@@ -93,6 +94,7 @@ export default function Radar() {
     <Hero data={data} onOpenMap={openMap} />
     <SourceStrip />
     <About />
+    <Guide />
     <main className={`app ${fullscreen ? "fs" : ""} ${isMobile && !fullscreen ? "preview" : ""}`} id="map" aria-label="Interactive map">
       <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} radiusKm={radiusKm} isMobile={isMobile} fullscreen={fullscreen} />
       <Panel
