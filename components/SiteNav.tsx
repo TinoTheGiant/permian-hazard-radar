@@ -7,6 +7,7 @@ const LINKS = [
   { href: "#guide", label: "How to use" },
   { href: "#map", label: "Map" },
   { href: "#trends", label: "Trends" },
+  { href: "#operators", label: "Operators" },
   { href: "#how", label: "How it works" },
   { href: "#data", label: "Data" },
 ];
