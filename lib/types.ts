@@ -1,4 +1,5 @@
-import type { FeatureCollection, Point, Polygon } from "geojson";
+import type { FeatureCollection, MultiPolygon, Point } from "geojson";
+import type { Grid } from "./grid";
 
 export type LayerKey = "plumes" | "flares" | "no2" | "ch4";
 export type Window = 7 | 30 | 90;
@@ -31,7 +32,7 @@ export interface Manifest {
   generated_at: string | null;
   bbox: [number, number, number, number];
   windows: Window[];
-  layers: Record<LayerKey, LayerMeta>;
+  layers: Record<LayerKey, LayerMeta> & { hotspots?: LayerMeta & { names?: string[] }; operators?: LayerMeta };
 }
 
 export interface PlumeProps {
@@ -65,16 +66,23 @@ export interface FlareProps {
   ops?: OperatorMatch[] | string;
 }
 
-export interface CellProps {
-  v: number;
+export interface HotspotProps {
+  rank: number;
+  name: string;
+  plumes: number;
+  flares: number;
+  total: number;
+  center: [number, number] | string;
+  bbox: [number, number, number, number] | string;
 }
 
 export interface RadarData {
   manifest: Manifest;
   plumes: FeatureCollection<Point, PlumeProps>;
   flares: FeatureCollection<Point, FlareProps>;
-  no2: FeatureCollection<Polygon, CellProps>;
-  ch4: FeatureCollection<Polygon, CellProps>;
+  no2: Grid;
+  ch4: Grid;
+  hotspots: FeatureCollection<MultiPolygon, HotspotProps>;
 }
 
 export interface Place {

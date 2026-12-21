@@ -14,7 +14,7 @@ const STEPS = [
   {
     n: "03",
     title: "You check your block",
-    body: "Search an address, school or town to see what was detected within 5 km, how recently, and how the air there compares with the rest of the basin or the state.",
+    body: "Search an address, school or town to see what was detected within 5 km, how recently, and how the air there compares with the rest of Texas.",
     tag: "Next.js · MapLibre · OpenStreetMap",
   },
 ];

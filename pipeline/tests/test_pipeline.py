@@ -110,20 +110,26 @@ def test_site_windows_count_distinct_nights():
 
 # ---------- tropomi ----------
 
-def test_cells_skip_nodata_and_scale():
-    lons = [[-102.0, -101.95]]
-    lats = [[32.0, 32.0]]
-    vals = [[1.5e-5, tropomi.NODATA]]
-    feats = tropomi.cells_from_samples(lons, lats, vals, 0.05, 1e6)
-    assert len(feats) == 1
-    assert feats[0]["properties"]["v"] == 15.0
-    ring = feats[0]["geometry"]["coordinates"][0]
-    assert ring[0] == [-102.025, 31.975] and ring[2] == [-101.975, 32.025]
+def test_grid_masks_outside_texas_and_round_trips():
+    # 2 rows (south -> north) x 3 cols near Austin, with one no-data and one missing cell.
+    west, south, cell = -97.80, 30.20, 0.05
+    rows = [[1.0e-5, 2.0e-5, tropomi.NODATA], [3.0e-5, None, 4.0e-5]]
+    masked = tropomi.mask_to_texas(rows, west, south, cell)
+    assert masked[0][2] is None and masked[1][1] is None and masked[0][0] == 1.0e-5
+    grid = tropomi.encode_grid(masked, west, south, cell, 1e6)
+    assert grid["w"] == 3 and grid["h"] == 2 and grid["north"] == 30.3
+    back = tropomi.decode_grid(grid)  # north -> south
+    assert back[1][2] is None and back[0][1] is None
+    assert abs(back[1][0] - 10.0) < 1e-3 and abs(back[0][2] - 40.0) < 1e-3
+
+
+def test_grid_drops_cells_outside_texas():
+    rows = [[1.0e-5]]
+    assert tropomi.mask_to_texas(rows, -100.5, 24.9, 0.05) == [[None]]  # Mexico
 
 
 def test_percentiles():
-    feats = [{"properties": {"v": float(v)}} for v in range(101)]
-    assert tropomi.percentiles(feats) == {"p5": 5.0, "p50": 50.0, "p95": 95.0}
+    assert tropomi.percentiles([float(v) for v in range(101)]) == {"p5": 5.0, "p50": 50.0, "p95": 95.0}
     assert tropomi.percentiles([]) == {}
 
 
@@ -161,15 +167,15 @@ def test_region_keeps_texas_and_focus_box_only():
     assert not region.in_region(-100.5, 25.0)  # Mexico
 
 
-def test_combine_drops_coarse_cells_over_the_focus_box():
-    def cell(lon, lat, size):
-        h = size / 2
-        return {"type": "Feature", "properties": {"v": 1},
-                "geometry": {"type": "Polygon", "coordinates": [[[lon - h, lat - h], [lon + h, lat - h], [lon + h, lat + h], [lon - h, lat + h], [lon - h, lat - h]]]}}
-    basin = [cell(-102.2, 31.9, 0.025)]
-    state = [cell(-102.25, 31.95, 0.1), cell(-97.75, 30.25, 0.1), cell(-106.0, 35.0, 0.1)]
-    out = tropomi.combine(basin, state)
-    assert len(out) == 2 and out[1]["geometry"]["coordinates"][0][0][0] == -97.8
+def test_hotspots_join_busy_cells_and_name_them():
+    from radar import hotspots
+    midland = [(-101.95 + i * 0.01, 31.95) for i in range(20)]
+    nearby = [(-101.70 + i * 0.01, 31.95) for i in range(10)]  # next cell over: joins the region
+    lonely = [(-97.7, 30.3)] * 3  # too few to count
+    out = hotspots.find(midland + nearby + lonely, [])
+    assert len(out) == 1
+    p = out[0]["properties"]
+    assert p["name"] == "Midland Basin (Permian)" and p["plumes"] == 30 and p["rank"] == 1
 
 
 # ---------- operators ----------

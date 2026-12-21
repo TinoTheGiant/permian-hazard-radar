@@ -1,9 +1,10 @@
 import type { Feature, Polygon } from "geojson";
-import type { CellProps, FlareProps, PlumeProps, PlumeRange, RadarData, Window } from "./types";
+import type { FlareProps, PlumeProps, PlumeRange, RadarData, Window } from "./types";
+import { valueAt } from "./grid";
 
 const R = 6371; // km
 
-/** The Permian focus box (matches the pipeline BBOX); data outside it covers the rest of Texas. */
+/** The Permian Basin box (matches the pipeline BBOX), highlighted on the statewide map. */
 export const BASIN: [number, number, number, number] = [-104.2, 30.8, -100.8, 33.4];
 /** Texas, for framing the statewide view. */
 export const TEXAS: [number, number, number, number] = [-106.65, 25.84, -93.51, 36.5];
@@ -39,15 +40,6 @@ export function cutoffTs(days: number, now = Date.now()): number {
 
 export function plumeRangeLabel(range: PlumeRange): string {
   return range === 0 ? "all time" : range === 365 ? "the last year" : `the last ${range} days`;
-}
-
-function cellValueAt(cells: Feature<Polygon, CellProps>[], lon: number, lat: number): number | null {
-  for (const c of cells) {
-    const ring = c.geometry.coordinates[0];
-    const w = ring[0][0], s = ring[0][1], e = ring[2][0], n = ring[2][1];
-    if (lon >= w && lon < e && lat >= s && lat < n) return c.properties.v;
-  }
-  return null;
 }
 
 export interface NearbySummary {
@@ -106,10 +98,10 @@ export function summarizeNearby(
     nearestFlareKm,
     plumes,
     nearestPlume,
-    no2: cellValueAt(data.no2.features, lon, lat),
-    no2Median: (inBasin(lon, lat) ? data.manifest.layers.no2?.basin_p50 : null) ?? data.manifest.layers.no2?.p50 ?? null,
-    medianLabel: inBasin(lon, lat) && data.manifest.layers.no2?.basin_p50 != null ? "the Permian Basin median" : "the Texas median",
-    ch4: cellValueAt(data.ch4.features, lon, lat),
+    no2: valueAt(data.no2, lon, lat),
+    no2Median: data.manifest.layers.no2?.p50 ?? null,
+    medianLabel: "the Texas median",
+    ch4: valueAt(data.ch4, lon, lat),
     ch4Median: data.manifest.layers.ch4?.p50 ?? null,
   };
 }

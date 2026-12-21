@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { inBasin, cutoffTs, fmtRelative } from "@/lib/geo";
+import { cutoffTs, fmtRelative } from "@/lib/geo";
 import type { RadarData } from "@/lib/types";
 
 function Stat({ value, label, tone }: { value: string; label: string; tone: string }) {
@@ -18,15 +18,13 @@ export default function Hero({ data, onOpenMap }: { data: RadarData | null; onOp
     if (!data) return null;
     const m = data.manifest.layers;
     const yearCut = cutoffTs(365);
-    // The headline numbers stay about the Permian focus box; the map shows all of Texas.
-    const here = <T extends { geometry: { coordinates: number[] } }>(f: T) => inBasin(f.geometry.coordinates[0], f.geometry.coordinates[1]);
-    const basinPlumes = data.plumes.features.filter(here);
-    const plumesYear = basinPlumes.filter((f) => f.properties.ts >= yearCut).length;
-    const flareSites = m.flares?.status === "pending" ? null : data.flares.features.filter((f) => here(f) && f.properties.n30 > 0).length;
-    const p95 = m.no2?.basin_p95 ?? m.no2?.p95;
-    const p50 = m.no2?.basin_p50 ?? m.no2?.p50;
+    const plumesYear = data.plumes.features.filter((f) => f.properties.ts >= yearCut).length;
+    const flareSites = m.flares?.status === "pending" ? null : data.flares.features.filter((f) => f.properties.n30 > 0).length;
+    const p95 = m.no2?.p95;
+    const p50 = m.no2?.p50;
     const no2Ratio = p95 && p50 ? p95 / p50 : null;
-    return { plumesAll: basinPlumes.length, plumesYear, flareSites, no2Ratio, updated: data.manifest.generated_at };
+    const hotspots = data.hotspots.features.length;
+    return { plumesAll: data.plumes.features.length, plumesYear, flareSites, no2Ratio, hotspots, updated: data.manifest.generated_at };
   }, [data]);
 
   return (
@@ -34,17 +32,17 @@ export default function Hero({ data, onOpenMap }: { data: RadarData | null; onOp
       <div className="hero-grid" aria-hidden="true" />
       <div className="hero-inner">
         <p className="kicker">
-          <span className="pulse" /> Open satellite data · Midland–Odessa, Texas
+          <span className="pulse" /> Open satellite data · all of Texas
         </p>
         <h1>
           The invisible side
           <br />
-          of the oil patch.
+          of Texas industry.
         </h1>
         <p className="hero-lede">
           Methane leaks, gas flares and dirty air don&apos;t show up from the street. Satellites see them every day. This
-          radar puts their public data on one map, so anyone in the Permian Basin can check what&apos;s happening near
-          home. It focuses on the core of the basin around Midland and Odessa, and you can zoom out to see the same layers for all of Texas.
+          radar puts their public data on one map of the whole state, so anyone in Texas can check what&apos;s happening
+          near home, and see where the hotspots are, from the Permian Basin to the Eagle Ford and the Houston Ship Channel.
         </p>
         <div className="hero-ctas">
           <a className="btn btn-ink" href="#map" onClick={onOpenMap}>
@@ -56,17 +54,17 @@ export default function Hero({ data, onOpenMap }: { data: RadarData | null; onOp
         </div>
 
         <div className="hero-stats" aria-live="polite">
-          <Stat tone="plume" value={stats ? stats.plumesAll.toLocaleString() : "…"} label="methane plumes detected over the basin since 2019" />
-          <Stat tone="plume" value={stats ? stats.plumesYear.toLocaleString() : "…"} label="basin plumes in the last 12 months" />
+          <Stat tone="plume" value={stats ? stats.plumesYear.toLocaleString() : "…"} label="methane plumes seen across Texas in the last 12 months" />
+          <Stat tone="hot" value={stats ? String(stats.hotspots) : "…"} label="hotspots where detections cluster" />
           <Stat
             tone="flare"
             value={stats ? (stats.flareSites != null ? stats.flareSites.toLocaleString() : "–") : "…"}
-            label={stats && stats.flareSites == null ? "flare sites (data coming soon)" : "basin flare sites burning in the last 30 nights"}
+            label={stats && stats.flareSites == null ? "flare sites (data coming soon)" : "flare sites burning in the last 30 nights"}
           />
           <Stat
             tone="no2"
             value={stats?.no2Ratio ? `${stats.no2Ratio.toFixed(1)}×` : "…"}
-            label="NO₂ at the worst spots vs. the basin median"
+            label="NO₂ at the worst spots vs. the Texas median"
           />
         </div>
         <p className="hero-source">

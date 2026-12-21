@@ -1,6 +1,6 @@
 const PHONE = [
   ["Open the map", "Tap “Explore the live map” below. It opens full screen so one finger pans and pinch zooms."],
-  ["Search or browse", "Swipe the bottom panel up to search an address, school or town, or tap a quick pick like Downtown Midland."],
+  ["Search or browse", "Swipe the bottom panel up to search an address, school or town, or tap a quick pick like Midland or Port Arthur."],
   ["Tap a dot", "Tap any flare or plume for details and the operators of nearby wells. The panel slides down so you can see the map."],
   ["Change what you see", "In the panel, switch layers on or off and pick the time window. Tap ⓘ next to a layer to learn what it shows."],
   ["Go back", "Tap “Back to page” at the top to return here."],
@@ -9,14 +9,15 @@ const DESKTOP = [
   ["Explore in place", "The map sits right below. Scroll the page normally; hold Ctrl (⌘ on Mac) and scroll to zoom the map, or use + and −."],
   ["Search or browse", "Use the search box in the left panel, or a quick pick, to jump to a place and see what is within 5 km."],
   ["Hover, then click", "Point at a flare or plume to preview the nearby well operators. Click for the full card with dates, rates and sources."],
-  ["Change what you see", "Toggle layers and time windows in the panel. “Permian” and “All Texas” at the bottom right switch the view."],
+  ["Change what you see", "Toggle layers and time windows in the panel. “Permian” and “All Texas” at the bottom right switch the view; the Hotspots list jumps to the busiest areas."],
   ["Go big", "Press “Full screen” for an edge-to-edge map, and Esc or “Back to page” to leave."],
 ];
 const DOTS = [
   ["flare", "Orange dot", "A flare site: gas burned at night. Brighter means more nights."],
   ["plume", "Purple dot", "A methane plume seen from orbit or aircraft. Bigger means a higher leak rate."],
   ["no2", "Teal shading", "Nitrogen dioxide in the air column, averaged over the last month."],
-  ["box", "Dashed box", "The Permian focus zone around Midland and Odessa, where the air grids are sharper."],
+  ["hot", "Orange shading", "A hotspot: where satellites see the most plumes and active flares. Tap its label to zoom in."],
+  ["box", "Dashed box", "The Permian Basin around Midland and Odessa, the busiest oil field in the country."],
 ];
 
 function Steps({ items }: { items: string[][] }) {

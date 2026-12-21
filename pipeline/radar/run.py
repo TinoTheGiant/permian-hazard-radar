@@ -4,7 +4,7 @@ Each layer is fetched on its own. If one source fails or has no credentials,
 its previous file is kept and the manifest says so, so one outage never
 blanks the whole map.
 
-Usage:  python -m radar.run [--only plumes,flares,no2,ch4]
+Usage:  python -m radar.run [--only plumes,flares,operators,hotspots,no2,ch4]
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import traceback
 from datetime import date, datetime, timezone
 from typing import Any, Callable
 
-from . import flares, geojson, operators, plumes, tropomi
+from . import flares, geojson, hotspots, operators, plumes, tropomi
 from .config import BBOX, PUBLIC_DATA, WINDOWS
 
 MANIFEST = PUBLIC_DATA / "manifest.json"
@@ -40,6 +40,11 @@ SOURCES = {
         "name": "Operators of wells near each plume and flare",
         "url": "https://www.rrc.texas.gov/resource-center/research/data-sets-available-for-download/",
         "credit": "Texas Railroad Commission; New Mexico Oil Conservation Division",
+    },
+    "hotspots": {
+        "name": "Hotspots: areas with the densest recent plumes and active flares",
+        "url": "https://github.com/TinoTheGiant",
+        "credit": "Derived from Carbon Mapper and NASA FIRMS detections",
     },
     "ch4": {
         "name": "Sentinel-5P TROPOMI column methane",
@@ -68,9 +73,14 @@ def refresh_layer(key: str, fetch: Callable[[], tuple[dict[str, Any], dict[str, 
     entry: dict[str, Any] = {**SOURCES[key], **{k: v for k, v in previous.items() if k not in SOURCES[key]}}
     try:
         collection, meta = fetch()
-        geojson.write(PUBLIC_DATA / f"{key}.geojson", collection)
+        if meta.get("format") == "grid":
+            geojson.write(PUBLIC_DATA / f"{key}.grid.json", collection)
+            count = meta.get("count", 0)
+        else:
+            geojson.write(PUBLIC_DATA / f"{key}.geojson", collection)
+            count = len(collection["features"])
         entry.update(meta)
-        entry.update(status="ok", updated_at=now_iso(), count=len(collection["features"]), error=None)
+        entry.update(status="ok", updated_at=now_iso(), count=count, error=None)
         print(f"[{key}] ok: {entry['count']} features")
     except Exception as exc:  # keep going; report in the manifest
         traceback.print_exc()
@@ -101,7 +111,7 @@ def refresh_operators(previous: dict[str, Any]) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--only", default="plumes,flares,operators,no2,ch4")
+    parser.add_argument("--only", default="plumes,flares,operators,hotspots,no2,ch4")
     args = parser.parse_args(argv)
     wanted = [k.strip() for k in args.only.split(",") if k.strip()]
 
@@ -120,6 +130,11 @@ def main(argv: list[str] | None = None) -> int:
         "flares": lambda: (flares.run(today), {"history_days": max(WINDOWS)}),
         "no2": lambda: tropomi.run("no2", today, ee()),
         "ch4": lambda: tropomi.run("ch4", today, ee()),
+        "hotspots": lambda: hotspots.run(
+            geojson.read(PUBLIC_DATA / "plumes.geojson") or {"features": []},
+            geojson.read(PUBLIC_DATA / "flares.geojson") or {"features": []},
+            today,
+        ),
     }
     for key in wanted:
         if key == "operators":

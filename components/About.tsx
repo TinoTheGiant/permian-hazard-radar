@@ -1,7 +1,7 @@
 const STACK = ["Next.js", "TypeScript", "MapLibre GL", "Python", "Google Earth Engine", "GitHub Actions", "Vercel"];
 
 const FACTS = [
-  { k: "Area", v: "92,000 km² around Midland–Odessa" },
+  { k: "Area", v: "All of Texas: 696,000 km²" },
   { k: "Layers", v: "4 satellite datasets" },
   { k: "Refresh", v: "Daily, fully automated" },
   { k: "Cost to run", v: "$0: open data, free tiers" },
@@ -15,8 +15,8 @@ export default function About() {
           <p className="kicker">About</p>
           <h2 id="about-title">Why build a hazard radar?</h2>
           <p>
-            The Permian Basin pumps more oil than anywhere else in the United States, and the people who live there
-            breathe what that leaves behind. Most of it can&apos;t be seen: methane is invisible, flares burn at night, and
+            Texas produces more oil and gas, and refines more fuel, than any other state, and the people who live near
+            the wells, flares and plants breathe what that leaves behind. Most of it can&apos;t be seen: methane is invisible, flares burn at night, and
             nitrogen dioxide drifts over towns without a trace.
           </p>
           <p>
