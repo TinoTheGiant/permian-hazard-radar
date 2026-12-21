@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { BASIN, TEXAS, circle, cutoffTs } from "@/lib/geo";
-import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Window } from "@/lib/types";
+import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Window, OperatorMatch } from "@/lib/types";
 
 // OpenFreeMap: free, no API key. (CARTO's CDN now returns "API KEY REQUIRED"
 // watermarked tiles to keyless requests, with HTTP 200, so it fails silently.)
@@ -66,6 +66,33 @@ function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
+// MapLibre hands nested properties back as JSON strings.
+function opsOf(p: { ops?: OperatorMatch[] | string }): OperatorMatch[] | null {
+  if (p.ops == null) return null;
+  if (typeof p.ops !== "string") return p.ops;
+  try {
+    return JSON.parse(p.ops) as OperatorMatch[];
+  } catch {
+    return null;
+  }
+}
+
+function fmtM(m: number): string {
+  return m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`;
+}
+
+function operatorsBlock(p: { ops?: OperatorMatch[] | string; wells?: number }, radiusM: number): string {
+  const ops = opsOf(p);
+  if (ops == null) return "";
+  if (!ops.length)
+    return `<div class="pop-ops"><div class="pop-ops-h">Wells within ${fmtM(radiusM)}</div><div class="pop-ops-none">No active wells on record. The source may be a pipeline or facility.</div></div>`;
+  const rows = ops
+    .map(([name, n, d]) => `<li><span class="op-name">${esc(name)}</span><span class="op-meta">${n} well${n === 1 ? "" : "s"} · nearest ${fmtM(d)}</span></li>`)
+    .join("");
+  return `<div class="pop-ops"><div class="pop-ops-h">Operators of wells within ${fmtM(radiusM)}</div><ul>${rows}</ul>
+    <div class="pop-ops-note">${p.wells ?? 0} active well${p.wells === 1 ? "" : "s"} nearby. Being nearby does not make an operator the source.</div></div>`;
+}
+
 function plumePopup(p: PlumeProps): string {
   const rate =
     p.emission != null
@@ -82,7 +109,8 @@ function plumePopup(p: PlumeProps): string {
       ${p.wind ? `<dt>Wind</dt><dd>${p.wind} m/s</dd>` : ""}
       <dt>Quality</dt><dd>${esc(p.quality)}</dd>
     </dl>
-    <div class="pop-note">A detection near this spot, not a finding about any operator.<br/>Source: Carbon Mapper</div>
+    ${operatorsBlock(p, 500)}
+    <div class="pop-note">A detection near this spot, not a finding about any operator.<br/>Sources: Carbon Mapper; wells from Texas RRC / NM OCD</div>
   </div>`;
 }
 
@@ -97,7 +125,8 @@ function flarePopup(p: FlareProps, window: Window): string {
       <dt>Last seen</dt><dd>${esc(p.last_seen)}</dd>
       <dt>First seen</dt><dd>${esc(p.first_seen)}</dd>
     </dl>
-    <div class="pop-note">In the Permian, persistent night hot spots are almost always gas flares.<br/>Source: NASA FIRMS, VIIRS</div>
+    ${operatorsBlock(p, 750)}
+    <div class="pop-note">In the Permian, persistent night hot spots are almost always gas flares.<br/>Sources: NASA FIRMS, VIIRS; wells from Texas RRC / NM OCD</div>
   </div>`;
 }
 

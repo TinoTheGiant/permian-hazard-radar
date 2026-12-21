@@ -44,7 +44,12 @@ export interface PlumeProps {
   instrument: string;
   sector: string;
   quality: string;
+  /** Live wells within the match radius, and the top operators as [name, wells, nearest metres]. */
+  wells?: number;
+  ops?: OperatorMatch[] | string;
 }
+
+export type OperatorMatch = [string, number, number];
 
 export interface FlareProps {
   id: string;
@@ -56,6 +61,8 @@ export interface FlareProps {
   frp7: number;
   frp30: number;
   frp90: number;
+  wells?: number;
+  ops?: OperatorMatch[] | string;
 }
 
 export interface CellProps {
