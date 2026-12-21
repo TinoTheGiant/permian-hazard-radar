@@ -93,6 +93,26 @@ function operatorsBlock(p: { ops?: OperatorMatch[] | string; wells?: number }, r
     <div class="pop-ops-note">${p.wells ?? 0} active well${p.wells === 1 ? "" : "s"} nearby. Being nearby does not make an operator the source.</div></div>`;
 }
 
+// Compact card shown on mouse hover: what it is plus the top nearby operators.
+function hoverCard(kind: "flare" | "plume", p: { ops?: OperatorMatch[] | string; wells?: number }, headline: string): string {
+  const ops = opsOf(p);
+  let body: string;
+  if (ops == null) body = `<div class="hov-none">Operator data not loaded</div>`;
+  else if (!ops.length) body = `<div class="hov-none">No active wells within ${kind === "flare" ? "750 m" : "500 m"}</div>`;
+  else
+    body =
+      `<ul>${ops
+        .slice(0, 3)
+        .map(([name, n, d]) => `<li><span class="op-name">${esc(name)}</span><span class="op-meta">${n} well${n === 1 ? "" : "s"} · ${fmtM(d)}</span></li>`)
+        .join("")}</ul>`;
+  return `<div class="hov">
+    <div class="pop-kicker pop-${kind}">${kind === "flare" ? "Flare site" : "Methane plume"} · ${esc(headline)}</div>
+    <div class="hov-h">Nearby well operators</div>
+    ${body}
+    <div class="hov-foot">Click for details · nearby ≠ source</div>
+  </div>`;
+}
+
 function plumePopup(p: PlumeProps): string {
   const rate =
     p.emission != null
@@ -320,6 +340,39 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
       for (const id of ["plumes", "flares"]) {
         map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", id, () => (map.getCanvas().style.cursor = ""));
+      }
+
+      // Hover preview with nearby operators, only on devices with a real mouse.
+      if (globalThis.matchMedia?.("(hover: hover) and (pointer: fine)").matches) {
+        const hover = new maplibregl.Popup({ closeButton: false, closeOnClick: false, maxWidth: "260px", className: "radar-popup radar-hover", offset: 12, focusAfterOpen: false });
+        let hoverKey = "";
+        const showHover = (e: maplibregl.MapLayerMouseEvent, kind: "flare" | "plume") => {
+          if (popup.isOpen()) return;
+          if (kind === "flare" && map.queryRenderedFeatures(e.point, { layers: ["plumes"] }).length) return;
+          const f = e.features?.[0];
+          if (!f) return;
+          const key = `${kind}:${f.id ?? JSON.stringify((f.geometry as GeoJSON.Point).coordinates)}`;
+          if (key !== hoverKey) {
+            hoverKey = key;
+            const headline =
+              kind === "flare"
+                ? `${(f.properties as unknown as FlareProps)[`n${windowRef.current}` as const]} of ${windowRef.current} nights`
+                : (f.properties as unknown as PlumeProps).date;
+            hover.setHTML(hoverCard(kind, f.properties as { ops?: string; wells?: number }, headline));
+          }
+          hover.setLngLat(e.lngLat);
+          if (!hover.isOpen()) hover.addTo(map);
+        };
+        const hideHover = () => {
+          hoverKey = "";
+          hover.remove();
+        };
+        map.on("mousemove", "flares", (e) => showHover(e, "flare"));
+        map.on("mousemove", "plumes", (e) => showHover(e, "plume"));
+        map.on("mouseleave", "flares", hideHover);
+        map.on("mouseleave", "plumes", hideHover);
+        map.on("click", hideHover);
+        map.on("movestart", hideHover);
       }
     };
 
