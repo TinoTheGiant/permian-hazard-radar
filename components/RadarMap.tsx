@@ -5,6 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { BASIN, TEXAS, circle, cutoffTs } from "@/lib/geo";
 import { paint } from "@/lib/grid";
+import type { View } from "@/lib/share";
 import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Window, OperatorMatch } from "@/lib/types";
 
 // OpenFreeMap: free, no API key. (CARTO's CDN now returns "API KEY REQUIRED"
@@ -31,6 +32,8 @@ const DEFAULT_RANGE = {
 };
 
 interface Props {
+  initialView: View | null;
+  onView: (v: View, byUser: boolean) => void;
   data: RadarData | null;
   visible: Record<LayerKey, boolean>;
   window: Window;
@@ -145,7 +148,7 @@ function flarePopup(p: FlareProps, window: Window): string {
   </div>`;
 }
 
-export default function RadarMap({ data, visible, window, plumeRange, place, focus, frame, radiusKm, isMobile, fullscreen }: Props) {
+export default function RadarMap({ initialView, onView, data, visible, window, plumeRange, place, focus, frame, radiusKm, isMobile, fullscreen }: Props) {
   const mobileRef = useRef(isMobile);
   mobileRef.current = isMobile;
   // Keep flown-to points clear of the panel: left side on desktop, bottom sheet on phones.
@@ -159,6 +162,12 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
   const [installed, setInstalled] = useState(false);
   const placeRef = useRef(place);
   placeRef.current = place;
+  // Once the map has opened on a shared view, don't snap it back to the default framing.
+  const keepViewRef = useRef(!!initialView);
+  const userMoveRef = useRef(false);
+  const onViewRef = useRef(onView);
+  onViewRef.current = onView;
+  const [copied, setCopied] = useState<"" | "copied" | "failed">("");
   const windowRef = useRef(window);
   windowRef.current = window;
 
@@ -181,8 +190,9 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
       map = new maplibregl.Map({
         container: container.current,
         style,
-        bounds: COVERAGE,
-        fitBoundsOptions: { padding: coveragePadding(globalThis.matchMedia("(max-width: 760px)").matches) },
+        ...(initialView
+          ? { center: [initialView.lon, initialView.lat] as [number, number], zoom: initialView.zoom }
+          : { bounds: COVERAGE, fitBoundsOptions: { padding: coveragePadding(globalThis.matchMedia("(max-width: 760px)").matches) } }),
         maxBounds: MAX_BOUNDS,
         minZoom: 3.5,
         maxZoom: 15,
@@ -197,7 +207,18 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
       const phone = globalThis.matchMedia("(max-width: 760px)").matches;
       map.addControl(new maplibregl.AttributionControl({ compact: true }), phone ? "top-left" : "bottom-right");
       if (!phone) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+      // byUser: a drag/zoom, or a move the visitor asked for (buttons, search, hotspots),
+      // as opposed to the map framing itself on load or resize.
+      const report = (e?: { originalEvent?: unknown }) => {
+        if (!map) return;
+        const c = map.getCenter();
+        const byUser = !!e?.originalEvent || userMoveRef.current;
+        userMoveRef.current = false;
+        onViewRef.current({ lon: c.lng, lat: c.lat, zoom: map.getZoom() }, byUser);
+      };
+      map.on("moveend", report);
       map.on("load", () => {
+        report();
         mapRef.current = map;
         setMapReady(true);
       });
@@ -282,6 +303,7 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
         el.setAttribute("aria-label", `Zoom to hotspot ${p.rank}: ${p.name}`);
         el.addEventListener("click", (ev) => {
           ev.stopPropagation();
+          userMoveRef.current = true;
           map.fitBounds(bbox, { padding: padding(), duration: 900 });
         });
         el.title = p.name;
@@ -442,6 +464,7 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
       el.className = "place-marker";
       marker = new maplibregl.Marker({ element: el }).setLngLat([place.lon, place.lat]).addTo(map);
       ring?.setData(circle(place.lon, place.lat, radiusKm));
+      userMoveRef.current = true;
       map.flyTo({ center: [place.lon, place.lat], zoom: 11, speed: 1.4, padding: padding() });
     } else {
       ring?.setData({ type: "FeatureCollection", features: [] });
@@ -453,11 +476,13 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
 
   useEffect(() => {
     if (!focus || !mapRef.current) return;
+    userMoveRef.current = true;
     mapRef.current.flyTo({ center: [focus.lon, focus.lat], zoom: 12.5, speed: 1.4, padding: padding() });
   }, [focus]);
 
   useEffect(() => {
     if (!frame || !mapRef.current) return;
+    userMoveRef.current = true;
     mapRef.current.fitBounds(frame.bbox, { padding: padding(), duration: 900 });
   }, [frame]);
 
@@ -471,13 +496,29 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
     // unless the user picked a place.
     const raf = requestAnimationFrame(() => {
       map.resize();
-      if (!placeRef.current) map.fitBounds(COVERAGE, { padding: coveragePadding(mobileRef.current), duration: 0 });
+      if (!placeRef.current && !keepViewRef.current) map.fitBounds(COVERAGE, { padding: coveragePadding(mobileRef.current), duration: 0 });
     });
     return () => cancelAnimationFrame(raf);
   }, [fullscreen, mapReady]);
 
-  const resetView = () => mapRef.current?.fitBounds(BASIN, { padding: coveragePadding(mobileRef.current), duration: 900 });
-  const texasView = () => mapRef.current?.fitBounds(TEXAS, { padding: coveragePadding(mobileRef.current), duration: 900 });
+  const share = async () => {
+    const url = globalThis.location.href;
+    try {
+      if (mobileRef.current && navigator.share) {
+        await navigator.share({ title: "Texas Hazard Radar", text: "This view on Texas Hazard Radar", url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied("copied");
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") return;
+      setCopied("failed");
+    }
+    setTimeout(() => setCopied(""), 2200);
+  };
+
+  const resetView = () => (userMoveRef.current = true) && mapRef.current?.fitBounds(BASIN, { padding: coveragePadding(mobileRef.current), duration: 900 });
+  const texasView = () => (userMoveRef.current = true) && mapRef.current?.fitBounds(TEXAS, { padding: coveragePadding(mobileRef.current), duration: 900 });
 
   return (
     <>
@@ -491,6 +532,11 @@ export default function RadarMap({ data, visible, window, plumeRange, place, foc
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4M17 12h4M12 3v4M12 17v4" /><circle cx="12" cy="12" r="5" /></svg>
           <span>All Texas</span>
         </button>
+        <button className="reset-view" onClick={share} aria-label="Copy a link to this exact map view">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
+          <span>{copied === "copied" ? "Link copied" : copied === "failed" ? "Copy failed" : "Share view"}</span>
+        </button>
+        <span className="sr-only" role="status" aria-live="polite">{copied === "copied" ? "Link to this view copied" : ""}</span>
       </div>
     </>
   );
