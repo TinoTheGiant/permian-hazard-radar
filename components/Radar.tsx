@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Panel from "./Panel";
 import Legend from "./Legend";
 import Methods from "./Methods";
@@ -14,6 +14,7 @@ import Guide from "./Guide";
 import SourceStrip from "./SourceStrip";
 import type { LayerKey, Manifest, Place, PlumeRange, RadarData, Window } from "@/lib/types";
 import { EMPTY_GRID } from "@/lib/grid";
+import { buildShare, parseShare, type View } from "@/lib/share";
 
 // MapLibre needs the browser, so skip it during static rendering.
 const RadarMap = dynamic(() => import("./RadarMap"), { ssr: false });
@@ -43,6 +44,37 @@ export default function Radar() {
   const radiusKm = 5;
   const [isMobile, setIsMobile] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [view, setView] = useState<View | null>(null);
+  // A view from a shared link, read once before the map is created.
+  const [initialView, setInitialView] = useState<View | null | undefined>(undefined);
+  // Only write the address bar once the visitor has changed something (or arrived via a link).
+  const touched = useRef(false);
+  const touch = () => (touched.current = true);
+
+  // Restore a shared link: ?v=lon,lat,zoom&l=layers&f=flare window&p=plume range&at=lon,lat&name=place
+  useEffect(() => {
+    const s = parseShare(globalThis.location.search);
+    if (s.layers) setVisible(s.layers);
+    if (s.window) setWindow(s.window);
+    if (s.plumeRange !== null) setPlumeRange(s.plumeRange);
+    if (s.place) setPlace(s.place);
+    setInitialView(s.view);
+    if (s.view || s.place) {
+      document.getElementById("map")?.scrollIntoView({ behavior: "instant" as ScrollBehavior });
+      if (globalThis.matchMedia("(max-width: 760px)").matches) setFullscreen(true);
+    }
+  }, []);
+
+  // Keep the address bar in step with the map so any view can be shared or bookmarked.
+  useEffect(() => {
+    if (initialView === undefined) return;
+    const t = setTimeout(() => {
+      const qs = buildShare({ view, layers: visible, window, plumeRange, place });
+      if (!touched.current && !globalThis.location.search) return;
+      globalThis.history.replaceState(null, "", qs + globalThis.location.hash);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [view, visible, window, plumeRange, place, initialView]);
 
   // Full-screen map: lock page scroll, close with Escape.
   useEffect(() => {
@@ -99,18 +131,18 @@ export default function Radar() {
     <About />
     <Guide />
     <main className={`app ${fullscreen ? "fs" : ""} ${isMobile && !fullscreen ? "preview" : ""}`} id="map" aria-label="Interactive map">
-      <RadarMap data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} frame={frame} radiusKm={radiusKm} isMobile={isMobile} fullscreen={fullscreen} />
+      {initialView !== undefined && <RadarMap initialView={initialView} onView={(v, byUser) => { if (byUser) touch(); setView(v); }} data={data} visible={visible} window={window} plumeRange={plumeRange} place={place} focus={focus} frame={frame} radiusKm={radiusKm} isMobile={isMobile} fullscreen={fullscreen} />}
       <Panel
         data={data}
         loadError={loadError}
         visible={visible}
-        setVisible={setVisible}
+        setVisible={(v) => { touch(); setVisible(v); }}
         window={window}
-        setWindow={setWindow}
+        setWindow={(w) => { touch(); setWindow(w); }}
         plumeRange={plumeRange}
-        setPlumeRange={setPlumeRange}
+        setPlumeRange={(r) => { touch(); setPlumeRange(r); }}
         place={place}
-        setPlace={setPlace}
+        setPlace={(p) => { touch(); setPlace(p); }}
         onFocus={(lon, lat) => setFocus({ lon, lat, id: Date.now() })}
         onFrame={(bbox) => setFrame({ bbox, id: Date.now() })}
         onMethods={() => setMethods(true)}

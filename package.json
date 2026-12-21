@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "npx serve out",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --no-warnings lib/share.test.ts",
     "test:pipeline": "cd pipeline && python -m pytest -q"
   },
   "dependencies": {
