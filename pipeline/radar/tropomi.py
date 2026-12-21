@@ -12,6 +12,7 @@ Needs a Google Earth Engine service account (free for non-commercial use):
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 from dataclasses import dataclass
@@ -67,10 +68,37 @@ def init_earth_engine() -> Any:
     project = os.environ.get("EE_PROJECT")
     if not raw or not project:
         raise RuntimeError("EE_SERVICE_ACCOUNT_JSON and EE_PROJECT must be set")
+    raw = decode_key(raw)
     key = json.loads(raw)
-    credentials = ee.ServiceAccountCredentials(key["client_email"], key_data=raw)
-    ee.Initialize(credentials, project=project)
+    try:
+        credentials = ee.ServiceAccountCredentials(key["client_email"], key_data=raw)
+        ee.Initialize(credentials, project=project)
+    except Exception as exc:  # never let the key text reach logs or manifest.json
+        raise RuntimeError(f"Earth Engine rejected the service account ({type(exc).__name__})") from None
     return ee
+
+
+def decode_key(raw: str) -> str:
+    """Accept the key file as JSON text or as base64 of that text, and check it looks real.
+
+    Error messages here must never include the key itself: they end up in manifest.json.
+    """
+    text = raw.strip()
+    if not text.startswith("{"):
+        try:
+            text = base64.b64decode(text, validate=False).decode("utf-8").strip()
+        except Exception:
+            raise RuntimeError("EE_SERVICE_ACCOUNT_JSON is neither JSON nor base64 JSON") from None
+    try:
+        key = json.loads(text)
+    except ValueError:
+        raise RuntimeError("EE_SERVICE_ACCOUNT_JSON is not valid JSON") from None
+    pem = key.get("private_key", "") if isinstance(key, dict) else ""
+    if "BEGIN PRIVATE KEY" not in pem or "\u2022" in json.dumps(pem) or "•" in pem:
+        raise RuntimeError("EE_SERVICE_ACCOUNT_JSON has a missing or masked private_key; paste the full key file")
+    if not key.get("client_email"):
+        raise RuntimeError("EE_SERVICE_ACCOUNT_JSON has no client_email")
+    return text
 
 
 def cells_from_samples(
