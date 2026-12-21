@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "npx serve out",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings lib/share.test.ts && node --experimental-strip-types --no-warnings lib/grid.test.ts",
+    "test": "node --experimental-strip-types --no-warnings lib/share.test.ts && node --experimental-strip-types --no-warnings lib/grid.test.ts && node --experimental-strip-types --no-warnings lib/quakes.test.ts",
     "test:a11y": "node scripts/a11y-check.mjs",
     "test:pipeline": "cd pipeline && python -m pytest -q"
   },

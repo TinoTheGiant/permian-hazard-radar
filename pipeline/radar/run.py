@@ -4,7 +4,7 @@ Each layer is fetched on its own. If one source fails or has no credentials,
 its previous file is kept and the manifest says so, so one outage never
 blanks the whole map.
 
-Usage:  python -m radar.run [--only plumes,flares,operators,hotspots,trends,no2,ch4]
+Usage:  python -m radar.run [--only plumes,flares,operators,hotspots,trends,quakes,disposal,no2,ch4]
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import traceback
 from datetime import date, datetime, timezone
 from typing import Any, Callable
 
-from . import flares, geojson, hotspots, operators, plumes, trends, tropomi
+from . import disposal, flares, geojson, hotspots, operators, plumes, quakes, trends, tropomi
 from .config import BBOX, PUBLIC_DATA, WINDOWS
 
 MANIFEST = PUBLIC_DATA / "manifest.json"
@@ -50,6 +50,16 @@ SOURCES = {
         "name": "Trends: flare sites burning each night, plume detections per quarter",
         "url": "https://github.com/TinoTheGiant",
         "credit": "Derived from NASA FIRMS and Carbon Mapper detections",
+    },
+    "quakes": {
+        "name": "Earthquakes, magnitude 2 and up, since 2017",
+        "url": "https://earthquake.usgs.gov/earthquakes/search/",
+        "credit": "USGS ComCat, including TexNet (Bureau of Economic Geology)",
+    },
+    "disposal": {
+        "name": "Injection and disposal wells",
+        "url": "https://gis.rrc.texas.gov/GISViewer/",
+        "credit": "Texas Railroad Commission",
     },
     "ch4": {
         "name": "Sentinel-5P TROPOMI column methane",
@@ -119,7 +129,7 @@ def refresh_operators(previous: dict[str, Any]) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--only", default="plumes,flares,operators,hotspots,trends,no2,ch4")
+    parser.add_argument("--only", default="plumes,flares,operators,hotspots,trends,quakes,disposal,no2,ch4")
     args = parser.parse_args(argv)
     wanted = [k.strip() for k in args.only.split(",") if k.strip()]
 
@@ -144,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
             today,
             max(WINDOWS),
         )),
+        "quakes": lambda: quakes.run(today),
+        "disposal": lambda: disposal.run(),
         "hotspots": lambda: hotspots.run(
             geojson.read(PUBLIC_DATA / "plumes.geojson") or {"features": []},
             geojson.read(PUBLIC_DATA / "flares.geojson") or {"features": []},

@@ -6,7 +6,8 @@ import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { BASIN, TEXAS, circle, cutoffTs } from "@/lib/geo";
 import { paint } from "@/lib/grid";
 import type { View } from "@/lib/share";
-import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, RadarData, Window, OperatorMatch } from "@/lib/types";
+import type { FlareProps, LayerKey, Place, PlumeProps, PlumeRange, QuakeProps, RadarData, Window, OperatorMatch } from "@/lib/types";
+import { QUAKE_WELL_RADIUS_KM, toCollection, wellsNear, type DisposalData } from "@/lib/quakes";
 
 // OpenFreeMap: free, no API key. (CARTO's CDN now returns "API KEY REQUIRED"
 // watermarked tiles to keyless requests, with HTTP 200, so it fails silently.)
@@ -145,6 +146,25 @@ function flarePopup(p: FlareProps, window: Window): string {
     </dl>
     ${operatorsBlock(p, 750)}
     <div class="pop-note">In Texas oil and gas fields, persistent night hot spots are almost always gas flares; near refineries and plants they can be industrial flares.<br/>Sources: NASA FIRMS, VIIRS; wells from Texas RRC / NM OCD</div>
+  </div>`;
+}
+
+function quakePopup(p: QuakeProps, near: { count: number; nearestKm: number | null } | null): string {
+  const wells = !near
+    ? `<div class="pop-ops"><div class="pop-ops-head">Disposal wells nearby</div><p class="pop-ops-none">Loading well locations…</p></div>`
+    : `<div class="pop-ops"><div class="pop-ops-head">Disposal wells within ${QUAKE_WELL_RADIUS_KM} km</div><p class="pop-ops-none">${
+        near.count ? `${near.count.toLocaleString()} wells, nearest ${near.nearestKm! < 1 ? "under 1" : near.nearestKm!.toFixed(1)} km away.` : "None on the Railroad Commission map."
+      }</p></div>`;
+  return `<div class="pop">
+    <div class="pop-kicker pop-quake">Earthquake</div>
+    <div class="pop-big">M${p.mag.toFixed(1)}<span> on ${esc(p.date)}</span></div>
+    <dl>
+      ${p.depth_km != null ? `<dt>Depth</dt><dd>${p.depth_km} km</dd>` : ""}
+      ${p.place ? `<dt>Where</dt><dd>${esc(p.place)}</dd>` : ""}
+      <dt>Network</dt><dd>${p.net === "tx" ? "TexNet" : esc(p.net.toUpperCase() || "USGS")}</dd>
+    </dl>
+    ${wells}
+    <div class="pop-note">Wells nearby are context, not cause. State studies link many West Texas quakes to deep wastewater disposal, but one quake can't be pinned on one well from a map.<br/>Sources: USGS / TexNet; wells from Texas RRC</div>
   </div>`;
 }
 
@@ -392,7 +412,20 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
         if (!f) return;
         popup.setLngLat(e.lngLat).setHTML(flarePopup(f.properties as unknown as FlareProps, windowRef.current)).addTo(map);
       });
-      for (const id of ["plumes", "flares"]) {
+      map.on("click", "quakes", (e) => {
+        if (map.queryRenderedFeatures(e.point, { layers: ["plumes", "flares"].filter((l) => map.getLayer(l)) }).length) return;
+        const f = e.features?.[0];
+        if (!f) return;
+        const [lon, lat] = (f.geometry as GeoJSON.Point).coordinates;
+        const props = f.properties as unknown as QuakeProps;
+        const render = () => {
+          const pts = disposalRef.current?.points;
+          popup.setLngLat(e.lngLat).setHTML(quakePopup(props, pts ? wellsNear(pts, lon, lat) : null)).addTo(map);
+        };
+        render();
+        if (!disposalRef.current) void loadDisposal().then(() => popup.isOpen() && render());
+      });
+      for (const id of ["plumes", "flares", "quakes"]) {
         map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", id, () => (map.getCanvas().style.cursor = ""));
       }
@@ -435,6 +468,57 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
     setInstalled(true);
   }, [data, mapReady]);
 
+  // Earthquakes and disposal wells load only when first switched on.
+  const disposalRef = useRef<DisposalData | null>(null);
+  const disposalLoading = useRef<Promise<void> | null>(null);
+  const loadDisposal = () => {
+    disposalLoading.current ??= fetch("data/disposal.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: DisposalData | null) => {
+        if (d?.points) disposalRef.current = d;
+      })
+      .catch(() => undefined);
+    return disposalLoading.current;
+  };
+  const ensureContextLayers = (map: maplibregl.Map) => {
+    const below = map.getLayer("flares-glow") ? "flares-glow" : undefined;
+    if (visibleRef.current.quakes && !map.getSource("quakes")) {
+      map.addSource("quakes", { type: "geojson", data: "data/quakes.geojson" });
+      map.addLayer({
+        id: "quakes",
+        type: "circle",
+        source: "quakes",
+        layout: { "circle-sort-key": ["get", "mag"] },
+        paint: {
+          "circle-color": "#0891b2",
+          "circle-opacity": 0.16,
+          "circle-stroke-color": "#0891b2",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 5, 1, 9, 1.6],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"],
+            5, ["interpolate", ["linear"], ["get", "mag"], 2, 1.5, 3, 3, 4, 6, 5.5, 11],
+            9, ["interpolate", ["linear"], ["get", "mag"], 2, 4, 3, 7, 4, 13, 5.5, 24]],
+        },
+      }, below);
+    }
+    if (visibleRef.current.disposal && !map.getSource("disposal")) {
+      map.addSource("disposal", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "disposal",
+        type: "circle",
+        source: "disposal",
+        paint: {
+          "circle-color": "#57534e",
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.35, 10, 0.7],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 8, 1.4, 12, 3],
+        },
+      }, map.getLayer("quakes") ? "quakes" : below);
+      void loadDisposal().then(() => {
+        const src = map.getSource("disposal") as maplibregl.GeoJSONSource | undefined;
+        if (src && disposalRef.current) src.setData(toCollection(disposalRef.current));
+      });
+    }
+  };
+
   // Keep visibility and time filters in sync with the controls.
   useEffect(() => {
     const map = mapRef.current;
@@ -447,6 +531,9 @@ export default function RadarMap({ initialView, onView, data, visible, window, p
     show("flares-glow", visible.flares);
     show("plumes", visible.plumes);
     show("plumes-halo", visible.plumes);
+    ensureContextLayers(map);
+    show("quakes", visible.quakes);
+    show("disposal", visible.disposal);
 
     const plumeFilter: ExpressionSpecification = [">=", ["get", "ts"], cutoffTs(plumeRange)];
     map.setFilter("plumes", plumeFilter);

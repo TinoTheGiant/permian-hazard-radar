@@ -37,7 +37,7 @@ export default function Radar() {
   const [data, setData] = useState<RadarData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [trends, setTrends] = useState<TrendsData | null>(null);
-  const [visible, setVisible] = useState<Record<LayerKey, boolean>>({ plumes: true, flares: true, no2: true, ch4: false });
+  const [visible, setVisible] = useState<Record<LayerKey, boolean>>({ plumes: true, flares: true, no2: true, ch4: false, quakes: false, disposal: false });
   const [window, setWindow] = useState<Window>(30);
   const [plumeRange, setPlumeRange] = useState<PlumeRange>(365);
   const [place, setPlace] = useState<Place | null>(null);

@@ -7,6 +7,8 @@ const FILES: { key: LayerKey | "hotspots"; label: string; file: string; fmt: str
   { key: "hotspots", label: "Hotspots", file: "hotspots.geojson", fmt: "GeoJSON" },
   { key: "no2", label: "NO₂ grid", file: "no2.grid.json", fmt: "Grid JSON" },
   { key: "ch4", label: "Methane grid", file: "ch4.grid.json", fmt: "Grid JSON" },
+  { key: "quakes", label: "Earthquakes", file: "quakes.geojson", fmt: "GeoJSON" },
+  { key: "disposal", label: "Disposal wells", file: "disposal.json", fmt: "JSON" },
 ];
 
 export default function SiteFooter({ manifest }: { manifest: Manifest | null; onMethods?: () => void }) {

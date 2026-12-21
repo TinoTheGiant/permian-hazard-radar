@@ -18,7 +18,7 @@ export interface ShareState {
   place: Place | null;
 }
 
-const LAYERS: LayerKey[] = ["plumes", "flares", "no2", "ch4"];
+const LAYERS: LayerKey[] = ["plumes", "flares", "no2", "ch4", "quakes", "disposal"];
 const WINDOWS: Window[] = [7, 30, 90];
 const RANGES: PlumeRange[] = [90, 365, 0];
 // Texas plus the Permian box, with some slack: reject views that point elsewhere.

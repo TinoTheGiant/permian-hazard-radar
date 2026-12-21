@@ -1,7 +1,7 @@
 import type { FeatureCollection, MultiPolygon, Point } from "geojson";
 import type { Grid } from "./grid";
 
-export type LayerKey = "plumes" | "flares" | "no2" | "ch4";
+export type LayerKey = "plumes" | "flares" | "no2" | "ch4" | "quakes" | "disposal";
 export type Window = 7 | 30 | 90;
 /** Plumes are sparse (an instrument has to pass overhead), so they get longer ranges. 0 = all time. */
 export type PlumeRange = 90 | 365 | 0;
@@ -32,7 +32,7 @@ export interface Manifest {
   generated_at: string | null;
   bbox: [number, number, number, number];
   windows: Window[];
-  layers: Record<LayerKey, LayerMeta> & { hotspots?: LayerMeta & { names?: string[] }; operators?: LayerMeta };
+  layers: Record<Exclude<LayerKey, "quakes" | "disposal">, LayerMeta> & Partial<Record<"quakes" | "disposal", LayerMeta>> & { hotspots?: LayerMeta & { names?: string[] }; operators?: LayerMeta };
 }
 
 export interface PlumeProps {
@@ -64,6 +64,16 @@ export interface FlareProps {
   frp90: number;
   wells?: number;
   ops?: OperatorMatch[] | string;
+}
+
+export interface QuakeProps {
+  id: string;
+  mag: number;
+  date: string;
+  year: number;
+  depth_km: number | null;
+  place: string;
+  net: string;
 }
 
 export interface HotspotProps {
